@@ -25,6 +25,13 @@ tawjih new "Algebra" --parent 1
 tawjih tree
 ```
 
+## What's new in 0.19.0
+
+- Package release updated to `0.19.0` on PyPI with matching tag verification and Sigstore release signing.
+- Maintenance, documentation, and static analysis updates across the repository.
+
+## Features
+
 - A path language in English and Arabic: `TO`, `AND`, `IF … ELSE` (also
   `IF key = value`, and `IF tokens > N` on the size of a step's output),
   `AMONG … BY key`, `THROUGH`, `LINK`, `CALL`, with per-step `EACH`,
