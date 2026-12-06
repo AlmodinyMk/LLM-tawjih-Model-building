@@ -15,7 +15,7 @@ Runs on your computer with Ollama, or with any OpenAI-compatible or
 Anthropic provider. Python, standard library only; Linux and Windows.
 [العربية](README.ar.md)
 
-> **Status: 0.18.0, experimental.** The test suite passes on Linux and Windows.
+> **Status: 0.19.0, experimental.** The test suite passes on Linux and Windows.
 > No real AI provider has been used with it yet, and the Linux desktop
 > windows have not been used by a person; see
 > [What is and is not verified](#what-is-and-is-not-verified).
@@ -70,7 +70,7 @@ The example project, a quadratic equation solved across two trees, is in
 this repository. Clone it and run the example without any account:
 
 ```
-git clone https://github.com/AlmodinyMk/LLM-tawjih-Model-building
+git clone [https://github.com/AlmodinyMk/LLM-tawjih-Model-building](https://github.com/AlmodinyMk/LLM-tawjih-Model-building)
 cd LLM-tawjih-Model-building
 python tawjih.py -p examples/quadratic tree
 python tawjih.py -p examples/quadratic produce branch --plan
@@ -139,6 +139,7 @@ them is bundled, and none is needed for the rest of Tawjih to work.
 | Training | PyTorch, transformers, PEFT (LoRA and 16 other methods), TRL (SFT, DPO), datasets, accelerate, bitsandbytes (QLoRA), Unsloth, axolotl; through `--train-arg`, `--model-arg` and `--gpus`: DeepSpeed, FSDP, FlashAttention, Liger kernels, torchrun, TensorBoard, Weights & Biases, MLflow; any PyTorch, TRL or JAX code with `script` | [`neural_bridge.py`](#training-adapters-the-neural-bridge) writes the training script and runs it with the Python you name, here or on a runtime | the scripts and commands, without a GPU; see its section |
 | Model files | llama.cpp (`convert_hf_to_gguf.py`, `llama-quantize`), GGUF; Hugging Face Hub (`huggingface_hub`); vLLM in Docker for serverless GPUs | `convert`, `quantize`, `push`, `pipeline`, `lora serve --serverless` | stand-in tools and a stand-in Hub |
 | Architectures | PyTorch and transformers (Llama, Mixtral, GPT-2 configurations) | [`arch export`](#the-architecture-lab) writes `config.json`; `arch build` builds the model | real models built on a CPU |
+| Hardware & compilers | CPU topology & NUMA (`taskset`, `numactl`), LLVM (`clang`, `llvm-mca`), GCC, MLIR (`mlir-opt`), PJRT targets (CPU, CUDA, ROCm) | [`hw_orchestrator.py`](#hardware-and-compiler-orchestration-hw_orchestratorpy) probes topology, plans core/NUMA affinity, compiles C/C++ with `llvm-mca` static analysis, lowers MLIR, and routes nodes | cross-platform tests (`tests/test_hw_orchestrator.py`) and stand-in toolchains |
 | Where jobs run | this computer; another one over `ssh` and `scp` (rented GPUs from RunPod, Vast.ai, Lambda ...); any queue or service through `command` runtimes | [runtimes](#runtimes-where-jobs-run): a job folder sent, followed and collected | an ssh server on this computer; a stand-in service |
 | Documents | LaTeX, Markdown, HTML, PreTeXt, text (built in); Word and EPUB (built in, or Pandoc); PDF through Docling, Marker or `pdftotext` | `deposit`, `ingest` | stand-ins for Docling and Marker; Pandoc on a real file |
 | Search | BM25 (built in); embeddings from Ollama or an OpenAI-compatible server | `search`, `index` | a stand-in embedding server |
@@ -175,13 +176,13 @@ settings, its results and who ran it.
 |---|---|---|---|
 | 1. Data | `ingest`, `deposit`, `compile` (SFT and DPO data, each with the files it came from) | `compile` refuses a question that is in both the training and the evaluation data | `lora lineage`: what each adapter was trained on, and what changed since |
 | 1. Tokenizer | `script` with the `tokenizers` library, written by you or the assistant | inside the script | inside the script (tokens per Arabic word, say); the result is kept with the job |
-| 2. GPU kernels | `script` with Triton, or CUDA through PyTorch, written by the assistant | inside the script, against PyTorch's own operation | speed inside the script; Tawjih keeps the program's hash, its settings and who ran it |
+| 2. GPU & CPU kernels | `script` with Triton, or CUDA through PyTorch, written by the assistant; `hw_orchestrator.py compile` with LLVM/GCC | inside the script, against PyTorch's own operation; static throughput and port analysis via `llvm-mca` | speed inside the script and `llvm-mca` reports; Tawjih keeps the program's hash, its settings and who ran it |
 | 3. Attention | `arch create`, `arch derive` (MHA, GQA, MQA, RoPE); new kinds through `script` | `arch validate`, `arch build` (a real forward and backward pass) | `arch show`, `arch rank --by kv` (KV memory) and `--by speed` |
 | 4. Backbone | `arch create`, `derive`, `mutate`, `set` (layers, feed-forward, MoE, norms) | `arch build`: the model is built and its parameter count checked | `arch rank`, `arch diff`, and the statistics of each version in its lineage tree |
-| 5. Distribution | `train --gpus N` with DeepSpeed and FSDP; servers with `--tp` and `--pp` | the run itself, with its record and the job's | `server bench` (tokens a second, time per request), `top` |
+| 5. Distribution | `train --gpus N` with DeepSpeed and FSDP; servers with `--tp` and `--pp`; core/NUMA pinning via `hw_orchestrator.py affinity` | the run itself, with its record and the job's | `server bench` (tokens a second, time per request), `top` |
 | 6. Training | `train`: 17 PEFT methods, SFT and DPO, QLoRA; pretraining from scratch through `script` | the data checked before training, `--train-arg` strict, an evaluation file during training | `eval` on the path, `eval --repeat` (pass rate), `compare` and `report` between two models or two versions |
 | 7. KV cache | `--kv-cache fp8`, `int8`, `q8_0` ...; prefix caching through `--pass` | `server status`, the log | `arch show` (its size per token); `server bench` with and without `--vary`, to measure the cache |
-| 8. Inference engine | `server add`, `tune`, `prepare` (AWQ, TensorRT) for ten engines | `status`, `metrics`, `logs`, `top` | `server bench --from-file` (your real file as the prompt), a record kept for each measure |
+| 8. Inference engine | `server add`, `tune`, `prepare` (AWQ, TensorRT) for ten engines; MLIR lowering and PJRT targets via `hw_orchestrator.py mlir` and `route` | `status`, `metrics`, `logs`, `top` | `server bench --from-file` (your real file as the prompt), a record kept for each measure |
 | 9. Agent harness | paths in Arabic and English, size conditions, a provider per step, `batch` | `check`, contracts, retries, approval | `eval` of the path against `eval --direct` of the model alone: does the method actually help? |
 
 **The AI assistant's part.**
@@ -212,6 +213,7 @@ options pass as they are (`--train-arg`, `--model-arg`, `--pass`, `--option`).
 | | Hugging Face `tokenizers`, SentencePiece | ○ |
 | 2. GPU kernels | FlashAttention (`--model-arg attn_implementation=flash_attention_2`), Liger Kernel (`--train-arg use_liger_kernel=true`), xformers (used by Unsloth) | ◐ |
 | | Triton, CUDA C++ through PyTorch (`torch.utils.cpp_extension`) | ○ |
+| | LLVM (`clang`, `llvm-mca`), GCC (`plugins/hw_orchestrator.py compile`) | ○ |
 | 3. Attention | transformers: MHA, GQA, MQA, RoPE, learned positions (`arch`) | ● |
 | | PyTorch, for an attention of your own | ○ |
 | 4. Backbone | PyTorch and transformers: Llama, Mixtral (MoE), GPT-2 configurations (`arch export`, `arch build`) | ● |
@@ -219,6 +221,7 @@ options pass as they are (`--train-arg`, `--model-arg`, `--pass`, `--option`).
 | 5. Distribution | torchrun (`--gpus N`) | ● |
 | | DeepSpeed ZeRO, FSDP through accelerate (`--train-arg`) | ◐ |
 | | tensor and pipeline parallel in vLLM, SGLang, TensorRT-LLM, Aphrodite, LMDeploy (`server --tp --pp`) | ● |
+| | Core/NUMA affinity (`taskset`, `numactl` via `plugins/hw_orchestrator.py affinity`) | ○ |
 | | Megatron-LM, TorchTitan | ○ |
 | 6. Training | PyTorch, transformers, PEFT (LoRA and 16 other methods), TRL (SFT, DPO), bitsandbytes (QLoRA), Unsloth, axolotl (`train`) | ● |
 | | every TRL and `TrainingArguments` field; TensorBoard, Weights & Biases, MLflow (`report_to`) | ◐ |
@@ -230,6 +233,7 @@ options pass as they are (`--train-arg`, `--model-arg`, `--pass`, `--option`).
 | 8. Inference engine | vLLM, SGLang, LMDeploy, TensorRT-LLM, Triton, Aphrodite, TabbyAPI, LiteLLM, Ollama, llama.cpp (`server`) | ● |
 | | AWQ through LMDeploy, `trtllm-build` (`server prepare`); systemd and Docker (`server unit`) | ● |
 | | every engine argument (`--pass`); any other engine (`--engine custom`) | ◐ |
+| | MLIR (`mlir-opt`) & PJRT target routing (`plugins/hw_orchestrator.py mlir`, `route`) | ○ |
 | 9. Agent harness | Tawjih itself: paths, contracts, approval, records, `batch` | ● |
 | | providers: Ollama, OpenAI and any compatible server, Anthropic, Google Gemini | ● |
 | | MCP clients (Claude Desktop and others); Langfuse and OpenTelemetry (`--trace`); BM25 and embeddings (`search`) | ● |
@@ -266,6 +270,7 @@ options pass as they are (`--train-arg`, `--model-arg`, `--pass`, `--option`).
 [MCP server](#ai-assistants-the-mcp-server) ·
 [Governance](#governance-locks-reviews-releases-schedules) ·
 [Training](#training-adapters-the-neural-bridge) ·
+[Hardware & compilers](#hardware-and-compiler-orchestration-hw_orchestratorpy) ·
 [Architecture lab](#the-architecture-lab) ·
 [Watching runs](#watching-runs-tawjih-top) ·
 [Langfuse](#traces-langfuse-and-opentelemetry) ·
@@ -308,7 +313,7 @@ title; they differ only by type:
 `show 1.1.7` prints the three under the one title; `show e1d13b --type
 machine` or `open 1.1.7 --type human` takes one face only.
 
-A fifth, optional side holds worked examples, for evaluation and training
+A fourth, optional side holds worked examples, for evaluation and training
 (see [Examples](#examples-training-data-and-evaluation)); it is never sent
 when a path runs either.
 
@@ -494,7 +499,7 @@ exponents, arrows and fractions come out broken (`271³²¹` becomes `271321`).
 |---|---|
 | `.txt` | kept as it is; `#` lines are headings |
 | `.md` | `#` and underlined headings; `#` lines inside code blocks are protected |
-| `.tex` | read in stages: code (`verbatim`, `lstlisting`, `minted`, `\verb`) is protected first, so an example document inside the text does not cut it short; `\input` and `\include` are read in unless commented out; the document's own `\newcommand`, `\def`, `\DeclareMathOperator` and `\newtheorem` are expanded; mathematics is protected and kept as LaTeX; then `\part` … `\subparagraph` become headings, theorem-like environments are labelled, lists become `- ` lines, footnotes stay in place, references become `[ref: …]` and `[cite: …]`, accents and special characters become text; pictures are left out |
+| `.tex` | read in stages: code (`verbatim`, `lstlisting`, `minted`, `\verb`) is protected first, so an example document inside the text does not cut it short; `\input` and `\include` are read in unless commented out; the document's own `\newcommand`, `\def`, `\DeclareMathOperator` and `\newtheorem` are expanded; mathematics is protected and kept as LaTeX; then `\part` … `\subparagraph` become headings, theorem-like environments are labelled, lists become `- ` lines, footnotes stay in place, references become `[ref: …]` and ``, accents and special characters become text; pictures are left out |
 | `.html` | `<h1>`–`<h6>` become headings; scripts, styles and navigation are left out; MathML is replaced by its TeX |
 | `.xml`, `.ptx` | PreTeXt: chapters and sections become headings, `xi:include` files are read in, `<m>` and `<md>` become `$…$` and `$$…$$`, theorems, examples and figures get the book's numbers (Example 3.8) and references point to them; Sage cells, index entries and pictures are left out. Other XML: its text |
 
@@ -1150,6 +1155,32 @@ Unsloth, axolotl, vLLM, Ollama adapters and llama.cpp. The training
 libraries change their arguments often; the scripts pass only the ones the
 installed TRL knows, and say what they left out.
 
+## Hardware and compiler orchestration: `hw_orchestrator.py`
+
+`plugins/hw_orchestrator.py`, a separate program in `plugins/` following the
+same standard-library-only rule (in this repository, not in the PyPI
+package), connects a project's files and jobs to local hardware topology and
+compiler toolchains. Every command prints its plan and the exact commands
+it would run by default, executing only when `--run` is given (and obeying
+`tawjih.policy.json`).
+
+```
+H="python plugins/hw_orchestrator.py -p myproject"
+$H probe --deep                                      # CPU cores, caches, ISA extensions, NUMA, GPUs
+$H affinity 1.1 --numa 0 --cores 0-7                 # plan core/NUMA pinning
+$H compile kernel.cpp --opt -O3 --march native --run # LLVM/GCC compile + llvm-mca static analysis
+$H mlir model.mlir --target cuda --pjrt --run        # MLIR lowering (mlir-opt) & PJRT target setup
+$H route --tree 1                                    # match nodes to optimal hardware targets
+```
+
+| Command | Does |
+|---|---|
+| `probe [--deep]` | inspects CPU physical/logical cores, L1/L2/L3 cache hierarchy, ISA extensions (AVX2, AVX-512, NEON), NUMA nodes, and GPUs (`nvidia-smi` / ROCm) |
+| `affinity REF [--cores LIST] [--numa N]` | computes and applies core and NUMA affinity pinning (`taskset` / `numactl` on Linux, affinity masks on Windows) |
+| `compile FILE [--opt LEVEL] [--march ARCH]` | compiles C/C++ kernels with LLVM (`clang`/`clang++`) or GCC and runs static microarchitectural port/throughput analysis via `llvm-mca` |
+| `mlir FILE [--target cpu\|cuda\|rocm] [--pjrt]` | lowers MLIR modules via `mlir-opt` and configures PJRT runtime target environments |
+| `route [--tree N \| REF]` | matches tree nodes (`files/<id>/`) to optimal hardware backends and execution targets based on discovered topology and node requirements |
+
 ## The architecture lab
 
 An architecture of a language model is an ordinary three-faced file, tagged
@@ -1430,11 +1461,11 @@ tawjih ansible run big -i hosts.ini --state restarted --yes
 - **The manifest.** It is made from the server's settings:
   - the image: vLLM's own by default; give `--image` for the other
     engines, whose images Tawjih does not pin;
-  - its command line listening on `0.0.0.0`;
-  - `nvidia.com/gpu` as many as its `--gpus` (or `--gpus N`);
-  - a readiness check on its health address;
-  - `/dev/shm` in memory;
-  - a model volume with `--claim PVC`.
+- its command line listening on `0.0.0.0`;
+- `nvidia.com/gpu` as many as its `--gpus` (or `--gpus N`);
+- a readiness check on its health address;
+- `/dev/shm` in memory;
+- a model volume with `--claim PVC`.
 
   The key never goes into it: it comes from the Secret `tawjih-NAME-key`
   (`api-key`) as `TAWJIH_SERVER_KEY`, and the manifest's first lines say
@@ -1445,8 +1476,8 @@ tawjih ansible run big -i hosts.ini --state restarted --yes
   - puts the key in `/etc/tawjih/NAME.env`, read from the server's
     `--api-key-env` variable on this computer (mode 0600, kept out of
     Ansible's output);
-  - starts or restarts the service (or stops it, with `--state stopped`);
-  - waits until the health address answers.
+- starts or restarts the service (or stops it, with `--state stopped`);
+- waits until the health address answers.
 
   `--hosts` writes `servers/ansible/hosts.ini`; `-i` takes your own
   inventory.
@@ -1510,7 +1541,7 @@ trace:
 
 ```
 export LANGFUSE_PUBLIC_KEY=pk-lf-...  LANGFUSE_SECRET_KEY=sk-lf-...
-export LANGFUSE_HOST=https://cloud.langfuse.com   # or your own server
+export LANGFUSE_HOST=[https://cloud.langfuse.com](https://cloud.langfuse.com)   # or your own server
 tawjih observe check          # a test trace
 tawjih run solve --input "x^2-5x+6=0" --trace
 ```
@@ -1560,7 +1591,7 @@ variable holding its key (never the key), and what to do when a call fails:
 
 ```
 tawjih.py provider add local --kind ollama --base-url http://localhost:11434 --model llama3.2
-tawjih.py provider add cloud --kind openai --base-url https://api.example.com/v1 \
+tawjih.py provider add cloud --kind openai --base-url [https://api.example.com/v1](https://api.example.com/v1) \
     --api-key-env EXAMPLE_KEY --model some-model --retries 3 --backoff exponential
 tawjih.py provider default local
 tawjih.py provider fallback local cloud      # if local fails, try cloud
@@ -1623,8 +1654,8 @@ tawjih.py health                                 # everything a run needs
   - each provider: its key, whether the policy allows it, whether it
     answers (asked for its list of models, which costs nothing), whether
     it has the model named, and its breaker;
-  - each model server, the GPUs and the disk;
-  - which libraries of the nine layers are installed, with their versions.
+- each model server, the GPUs and the disk;
+- which libraries of the nine layers are installed, with their versions.
 
   It ends with 1 when something fails. `--local` asks nothing outside this
   computer; `--json` is for scripts.
@@ -1741,6 +1772,11 @@ the ones before it, and everything is reachable as `tawjih.NAME`. Keep the
 two together when you copy the program. In the repository, `tests/` holds
 the tests and `fuzz/` the fuzz targets.
 
+Optional standalone standard-library plugins live in `plugins/`:
+`neural_bridge.py` (training adapters and GGUF/Hub pipelines) and
+`hw_orchestrator.py` (hardware topology discovery, affinity pinning, and
+LLVM/MLIR compiler orchestration).
+
 Outside any project, in your own settings folder (`~/.config/tawjih`, or
 `%APPDATA%\tawjih` on Windows): `identity.json` (who you are, from
 `whoami`) and `runtimes.json` (your runtimes). Neither is ever copied into a
@@ -1827,7 +1863,10 @@ calls through the provider chain, timed), `health` (against servers that
 do not answer and a policy that refuses), and `k8s` and `ansible` (the
 playbook with ansible-core's `--syntax-check` and a `--check` run on this
 machine, the manifest read back with PyYAML, both tools as stand-ins in
-the tests; no real cluster or fleet); since 0.17 provider options and Ollama's `num_ctx`, the Gemini
+the tests; no real cluster or fleet); since 0.19 the standalone hardware and
+compiler orchestrator (`plugins/hw_orchestrator.py`: `probe`, `affinity`,
+`compile` with `llvm-mca`, `mlir` with PJRT target configuration, and
+`route`), verified cross-platform in `tests/test_hw_orchestrator.py`; since 0.17 provider options and Ollama's `num_ctx`, the Gemini
 backend, `--train-arg`, `--model-arg`, `--gpus` and `script`, size
 conditions, a provider per step, `batch`, and `tawjih server` (with a
 stand-in server and stand-ins for `nvidia-smi` and `lmdeploy`); since 0.16 durable MCP runs (a client killed mid-run and a fresh one
@@ -1861,7 +1900,9 @@ large files, which it sends another way), vLLM serving and a Docker build, an ss
 (it was run against an ssh server on this one, on port 2222 through a
 `~/.ssh/config` alias: `train` with DoRA, `merge` and `arch build`, each
 sent, followed and collected), a real GPU, and any cloud
-service, and the model servers' engines themselves (their command lines
+service, multi-socket NUMA topologies, bare-metal `llvm-mca`/`mlir-opt`
+toolchains, and physical GPU PJRT runtimes for `hw_orchestrator.py`
+(tested locally and against stand-ins), and the model servers' engines themselves (their command lines
 follow each engine's documentation). The four network backends, and the
 retries and fallback
 chains of named providers, were checked only against a local mock server
