@@ -414,6 +414,7 @@ def cmd_affinity(a):
         try:
             script_path.chmod(0o755)
         except OSError:
+            # Ignore chmod errors on filesystems that do not support POSIX permissions.
             pass
 
     print("Affinity plan (%s):" % tool_used)
