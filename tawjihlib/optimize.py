@@ -857,7 +857,7 @@ def launch_offline_viewer(
     tk.Button(bar, text="Reject / ارفض", command=_tk_reject).pack(side=tk.LEFT, padx=4)
 
     root.mainloop()
-    return "tkinter"
+     return "tkinter"
        def _on_approve(_btn: Any) -> None:
             if not chosen_candidate_id:
                 status_label.set_text("No recommended candidate to approve.")
