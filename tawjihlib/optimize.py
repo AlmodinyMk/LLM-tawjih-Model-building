@@ -755,31 +755,110 @@ def launch_offline_viewer(
     )
 
     if backend == "gtk":
-        import gi
+        gi_mod = importlib.import_module("gi")
+        if hasattr(gi_mod, "require_version"):
+            gi_mod.require_version("Gtk", "3.0")
+        gtk_mod = importlib.import_module("gi.repository.Gtk")
 
-        gi.require_version("Gtk", "3.0")
-        from gi.repository import Gtk
-
-        win = Gtk.Window(title=f"Tawjih Evaluation — {payload['run_id']}")
+        win = gtk_mod.Window(title=f"Tawjih Evaluation — {payload['run_id']}")
         win.set_default_size(860, 560)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box = gtk_mod.Box(orientation=gtk_mod.Orientation.VERTICAL, spacing=8)
         win.add(box)
 
-        scroller = Gtk.ScrolledWindow()
-        text_view = Gtk.TextView()
+        scroller = gtk_mod.ScrolledWindow()
+        text_view = gtk_mod.TextView()
         text_view.set_editable(False)
         text_view.set_monospace(True)
         text_view.get_buffer().set_text(summary_text)
         scroller.add(text_view)
         box.pack_start(scroller, True, True, 0)
 
-        status_label = Gtk.Label(label="Status: PENDING")
+        status_label = gtk_mod.Label(label="Status: PENDING")
         box.pack_start(status_label, False, False, 2)
 
-        btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        approve_btn = Gtk.Button(label="Approve / اعتمد")
-        reject_btn = Gtk.Button(label="Reject / ارفض")
+        btn_box = gtk_mod.Box(orientation=gtk_mod.Orientation.HORIZONTAL, spacing=8)
+        approve_btn = gtk_mod.Button(label="Approve / اعتمد")
+        reject_btn = gtk_mod.Button(label="Reject / ارفض")
 
+        def _on_approve(_btn: Any) -> None:
+            if not chosen_candidate_id:
+                status_label.set_text("No recommended candidate to approve.")
+                return
+            try:
+                apply_approval_decision(
+                    r_path,
+                    "APPROVE",
+                    candidate_id=chosen_candidate_id,
+                    markdown_log_path=markdown_log_path,
+                )
+                gtk_mod.main_quit()
+            except ValueError as exc:
+                status_label.set_text(str(exc))
+
+        def _on_reject(_btn: Any) -> None:
+            try:
+                apply_approval_decision(r_path, "REJECT", markdown_log_path=markdown_log_path)
+                gtk_mod.main_quit()
+            except ValueError as exc:
+                status_label.set_text(str(exc))
+
+        approve_btn.connect("clicked", _on_approve)
+        reject_btn.connect("clicked", _on_reject)
+        btn_box.pack_start(approve_btn, True, True, 0)
+        btn_box.pack_start(reject_btn, True, True, 0)
+        box.pack_start(btn_box, False, False, 4)
+
+        win.connect("destroy", gtk_mod.main_quit)
+        win.show_all()
+        gtk_mod.main()
+        return "gtk"
+
+    import tkinter as tk
+    from tkinter import scrolledtext
+
+    root = tk.Tk()
+    root.title(f"Tawjih Evaluation — {payload['run_id']}")
+    root.geometry("860x560")
+
+    txt = scrolledtext.ScrolledText(root, wrap=tk.NONE, font=("Courier", 10))
+    txt.insert("1.0", summary_text)
+    txt.configure(state="disabled")
+    txt.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+
+    status_var = tk.StringVar(value="Status: PENDING")
+    tk.Label(root, textvariable=status_var).pack(fill=tk.X, padx=8)
+
+    bar = tk.Frame(root)
+    bar.pack(fill=tk.X, padx=8, pady=6)
+
+    def _tk_approve() -> None:
+        if not chosen_candidate_id:
+            status_var.set("No recommended candidate to approve.")
+            return
+        try:
+            apply_approval_decision(
+                r_path,
+                "APPROVE",
+                candidate_id=chosen_candidate_id,
+                markdown_log_path=markdown_log_path,
+            )
+            root.destroy()
+        except ValueError as exc:
+            status_var.set(str(exc))
+
+    def _tk_reject() -> None:
+        try:
+            apply_approval_decision(r_path, "REJECT", markdown_log_path=markdown_log_path)
+            root.destroy()
+        except ValueError as exc:
+            status_var.set(str(exc))
+
+    tk.Button(bar, text="Approve / اعتمد", command=_tk_approve).pack(side=tk.LEFT, padx=4)
+    tk.Button(bar, text="Reject / ارفض", command=_tk_reject).pack(side=tk.LEFT, padx=4)
+
+    root.mainloop()
+    return "tkinter"
+  
         def _on_approve(_btn: Any) -> None:
             if not chosen_candidate_id:
                 status_label.set_text("No recommended candidate to approve.")
