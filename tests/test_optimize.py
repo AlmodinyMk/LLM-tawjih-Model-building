@@ -280,6 +280,7 @@ class TestOptimizePipeline(unittest.TestCase):
                         cb()
                         break
 
+        fake_scrolled_mod = type("FakeScrolledMod", (), {"ScrolledText": FakeWidget})
         fake_tk = type(
             "FakeTk",
             (),
@@ -289,15 +290,15 @@ class TestOptimizePipeline(unittest.TestCase):
                 "Frame": FakeWidget,
                 "Button": FakeWidget,
                 "StringVar": FakeVar,
+                "scrolledtext": fake_scrolled_mod,
                 "BOTH": "both",
                 "X": "x",
                 "LEFT": "left",
                 "NONE": "none",
             },
         )
-        fake_scrolled = type("FakeScrolled", (), {"ScrolledText": FakeWidget})
 
-        with mock.patch.dict("sys.modules", {"tkinter": fake_tk, "tkinter.scrolledtext": fake_scrolled}):
+        with mock.patch.dict("sys.modules", {"tkinter": fake_tk, "tkinter.scrolledtext": fake_scrolled_mod}):
             used = optimize.launch_offline_viewer(
                 run_json_path=json_path,
                 markdown_log_path=md_path,
