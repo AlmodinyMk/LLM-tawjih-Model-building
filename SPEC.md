@@ -1,4 +1,4 @@
-# Tawjih specification (0.18.0)
+# Tawjih specification (0.20.0)
 
 This is the contract the program and the tests follow.
 
