@@ -156,10 +156,10 @@ def compute_sha256(text: str) -> str:
 def validate_contract(output: Any, contract: dict[str, Any]) -> tuple[bool, str | None]:
     """
     Validate model output against Tawjih lightweight JSON/text contracts:
-    - required_keys: list[str]
-    - regex: str
-    - exact: Any
-    - type: 'json' | 'object' | 'text'
+- required_keys: list[str]
+- regex: str
+- exact: Any
+- type: 'json' | 'object' | 'text'
     """
     if not contract:
         return True, None
@@ -294,6 +294,7 @@ def generate_candidate_prompts(
         candidates.append(("strict-contract", strict_text))
 
     few_shot_text: str | None = None
+    examples_block: list[str] = []
     if bootstrapped_examples:
         examples_block = ["\n\n## Verified Examples"]
         for ex in bootstrapped_examples:
@@ -525,8 +526,8 @@ def apply_approval_decision(
 ) -> dict[str, Any]:
     """
     Enforce the human approval gate:
-    - Only modifies machine.md when decision is in APPROVE_TOKENS.
-    - Records decision and provenance back to the run JSON and optional Markdown log.
+- Only modifies machine.md when decision is in APPROVE_TOKENS.
+- Records decision and provenance back to the run JSON and optional Markdown log.
     """
     norm_decision = _normalize_decision_token(decision)
     if norm_decision not in APPROVE_TOKENS | REJECT_TOKENS:
@@ -692,8 +693,8 @@ def detect_linux_gui_backend(
 ) -> str:
     """
     Select local offline GUI backend:
-    - On Linux: prefer 'gtk' (PyGObject / gi) when available, otherwise fallback to 'tkinter'.
-    - On non-Linux (e.g. Windows): return 'cli'.
+- On Linux: prefer 'gtk' (PyGObject / gi) when available, otherwise fallback to 'tkinter'.
+- On non-Linux (e.g. Windows): return 'cli'.
     """
     plat = platform_name if platform_name is not None else sys.platform
     imp = importer or importlib.import_module
@@ -856,82 +857,5 @@ def launch_offline_viewer(
     tk.Button(bar, text="Approve / اعتمد", command=_tk_approve).pack(side=tk.LEFT, padx=4)
     tk.Button(bar, text="Reject / ارفض", command=_tk_reject).pack(side=tk.LEFT, padx=4)
 
-    root.mainloop()
-    return "tkinter"
-       def _on_approve(_btn: Any) -> None:
-            if not chosen_candidate_id:
-                status_label.set_text("No recommended candidate to approve.")
-                return
-            try:
-                apply_approval_decision(
-                    r_path,
-                    "APPROVE",
-                    candidate_id=chosen_candidate_id,
-                    markdown_log_path=markdown_log_path,
-                )
-                Gtk.main_quit()
-            except ValueError as exc:
-                status_label.set_text(str(exc))
-
-        def _on_reject(_btn: Any) -> None:
-            try:
-                apply_approval_decision(r_path, "REJECT", markdown_log_path=markdown_log_path)
-                Gtk.main_quit()
-            except ValueError as exc:
-                status_label.set_text(str(exc))
-
-        approve_btn.connect("clicked", _on_approve)
-        reject_btn.connect("clicked", _on_reject)
-        btn_box.pack_start(approve_btn, True, True, 0)
-        btn_box.pack_start(reject_btn, True, True, 0)
-        box.pack_start(btn_box, False, False, 4)
-
-        win.connect("destroy", Gtk.main_quit)
-        win.show_all()
-        Gtk.main()
-        return "gtk"
-
-    import tkinter as tk
-    from tkinter import scrolledtext
-
-    root = tk.Tk()
-    root.title(f"Tawjih Evaluation — {payload['run_id']}")
-    root.geometry("860x560")
-
-    txt = scrolledtext.ScrolledText(root, wrap=tk.NONE, font=("Courier", 10))
-    txt.insert("1.0", summary_text)
-    txt.configure(state="disabled")
-    txt.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
-
-    status_var = tk.StringVar(value="Status: PENDING")
-    tk.Label(root, textvariable=status_var).pack(fill=tk.X, padx=8)
-
-    bar = tk.Frame(root)
-    bar.pack(fill=tk.X, padx=8, pady=6)
-
-    def _tk_approve() -> None:
-        if not chosen_candidate_id:
-            status_var.set("No recommended candidate to approve.")
-            return
-        try:
-            apply_approval_decision(
-                r_path,
-                "APPROVE",
-                candidate_id=chosen_candidate_id,
-                markdown_log_path=markdown_log_path,
-            )
-            root.destroy()
-        except ValueError as exc:
-            status_var.set(str(exc))
-
-    def _tk_reject() -> None:
-        try:
-            apply_approval_decision(r_path, "REJECT", markdown_log_path=markdown_log_path)
-            root.destroy()
-        except ValueError as exc:
-            status_var.set(str(exc))
-
-    tk.Button(bar, text="Approve / اعتمد", command=_tk_approve).pack(side=tk.LEFT, padx=4)
-    tk.Button(bar, text="Reject / ارفض", command=_tk_reject).pack(side=tk.LEFT, padx=4)
     root.mainloop()
     return "tkinter"
