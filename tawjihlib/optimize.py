@@ -858,8 +858,7 @@ def launch_offline_viewer(
 
     root.mainloop()
     return "tkinter"
-  
-        def _on_approve(_btn: Any) -> None:
+       def _on_approve(_btn: Any) -> None:
             if not chosen_candidate_id:
                 status_label.set_text("No recommended candidate to approve.")
                 return
