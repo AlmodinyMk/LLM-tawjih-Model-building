@@ -2,7 +2,7 @@
 
 **Repository:** `AlmodinyMk/LLM-tawjih-Model-building`  
 **Package:** `tawjih` (PyPI)  
-**Current Version:** `v0.18.0` (Pre-1.0 Experimental)  
+**Current Version:** `v0.20.0` (Pre-1.0 Experimental)  
 **Specification:** [`SPEC.md`](./SPEC.md)  
 
 ---
