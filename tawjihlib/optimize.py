@@ -33,6 +33,31 @@ import uuid
 
 APPROVE_TOKENS = {"APPROVE", "APPROVED", "اعتمد", "موافق"}
 REJECT_TOKENS = {"REJECT", "REJECTED", "ارفض", "مرفوض"}
+__all__ = [
+    "APPROVE_TOKENS",
+    "REJECT_TOKENS",
+    "EvalCase",
+    "CaseExecution",
+    "CandidateMetrics",
+    "OptimizationRun",
+    "RunnerFn",
+    "load_jsonl_dataset",
+    "compute_sha256",
+    "validate_contract",
+    "compute_similarity",
+    "percentile_p95",
+    "make_unified_diff",
+    "bootstrap_examples_from_history",
+    "generate_candidate_prompts",
+    "evaluate_candidate",
+    "run_optimization",
+    "save_run_artifacts",
+    "apply_approval_decision",
+    "render_markdown_log_entry",
+    "render_cli_report",
+    "detect_linux_gui_backend",
+    "launch_offline_viewer",
+]
 
 
 def _normalize_decision_token(value: str) -> str:
