@@ -463,7 +463,27 @@ def load_providers(root):
     data.setdefault("fallback", {})
     data.setdefault("default", "")
     return data
-
+POLICY_FILE = "tawjih.policy.json"
+POLICY_KEYS = {
+    "allow_code": (True, False),
+    "allow_network": (True, False, "local"),
+    "sandbox": (True, False),
+    "human_approval": ("always", "run", "never"),
+    "allow_hardware_control": (True, False),
+    "allow_firmware_update": (True, False),
+    "sandbox_isolation": ("process", "strict", "none"),
+    "max_agent_turns": tuple(range(1, 101)),
+}
+POLICY_DEFAULT = {
+    "allow_code": True,
+    "allow_network": True,
+    "sandbox": False,
+    "human_approval": "never",
+    "allow_hardware_control": False,
+    "allow_firmware_update": False,
+    "sandbox_isolation": "process",
+    "max_agent_turns": 12,
+}
 
 def default_backend(root):
     """The provider used when none is named: providers.json's default, or
