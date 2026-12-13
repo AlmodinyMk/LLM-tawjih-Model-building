@@ -62,6 +62,9 @@ from .serving import add_batch_parser, add_server_parser
 from .dashboard import add_dashboard_parser
 from .health import add_health_parser
 from .clusters import add_cluster_parsers
+from .hardware import add_hardware_parsers
+from .agents import add_agent_parsers
+from .router import add_router_parsers
 from .runtimes import KINDS as RUNTIME_KINDS, TEMPLATES as RUNTIME_TEMPLATES, cmd_runtime  # noqa: E501
 from .home import TOPICS, cmd_home
 from .monitor import cmd_top
@@ -1228,6 +1231,9 @@ def build_parser():
     add_dashboard_parser(sub)
     add_health_parser(sub)
     add_cluster_parsers(sub)
+    add_hardware_parsers(sub)
+    add_agent_parsers(sub)
+    add_router_parsers(sub)
 
     s = sub.add_parser("provider", help="named providers (providers.json): "
                        "address, model, key variable, retries, default, "
@@ -1285,6 +1291,10 @@ def build_parser():
     s.add_argument("--sandbox", choices=["true", "false"])
     s.add_argument("--human-approval", choices=["always", "run", "never"],
                    help="the least approval an MCP server may use")
+    s.add_argument("--allow-hardware-control", choices=["true", "false"])
+    s.add_argument("--allow-firmware-update", choices=["true", "false"])
+    s.add_argument("--sandbox-isolation", choices=["process", "strict", "none"])
+    s.add_argument("--max-agent-turns", type=int, metavar="N")
     s.add_argument("--yes", action="store_true",
                    help="allow loosening a limit, or removing the file")
     s.set_defaults(fn=cmd_policy)
