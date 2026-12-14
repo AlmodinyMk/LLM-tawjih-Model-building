@@ -1654,7 +1654,7 @@ def cmd_policy(a):
         print("%s%s" % (POLICY_FILE, "" if f.is_file() else
                         " (none; these are the defaults)"))
         for k in POLICY_KEYS:
-            print("  %-15s %s" % (k, json.dumps(pol[k])))
+            print("  %-24s %s" % (k, json.dumps(pol[k])))
         return 0
     if a.action == "reset":
         if not f.is_file():
@@ -1669,16 +1669,28 @@ def cmd_policy(a):
         return 0
     data = json.loads(f.read_text(encoding="utf-8-sig")) if f.is_file() else {}
     load_policy(st.root)                       # refuse a broken file
-    given = {"allow_code": a.allow_code, "allow_network": a.allow_network,
-             "sandbox": a.sandbox, "human_approval": a.human_approval}
+    given = {
+        "allow_code": getattr(a, "allow_code", None),
+        "allow_network": getattr(a, "allow_network", None),
+        "sandbox": getattr(a, "sandbox", None),
+        "human_approval": getattr(a, "human_approval", None),
+        "allow_hardware_control": getattr(a, "allow_hardware_control", None),
+        "allow_firmware_update": getattr(a, "allow_firmware_update", None),
+        "sandbox_isolation": getattr(a, "sandbox_isolation", None),
+        "max_agent_turns": getattr(a, "max_agent_turns", None),
+    }
     given = {k: v for k, v in given.items() if v is not None}
     if not given:
         die("give at least one of --allow-code, --allow-network, --sandbox, "
-            "--human-approval")
+            "--human-approval, --allow-hardware-control, "
+            "--allow-firmware-update, --sandbox-isolation, --max-agent-turns")
     conv = {"true": True, "false": False}
     for k, v in given.items():
         v = conv.get(v, v)
-        if v not in POLICY_KEYS[k]:
+        if k == "max_agent_turns":
+            if not isinstance(v, int) or isinstance(v, bool) or v < 1 or v > 100:
+                die("max_agent_turns must be an integer between 1 and 100")
+        elif v not in POLICY_KEYS[k]:
             die("%s cannot be %s" % (k, v))
         looser = _looser(k, data.get(k, POLICY_DEFAULT[k]), v)
         if looser and not a.yes:
@@ -1687,14 +1699,26 @@ def cmd_policy(a):
     f.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     for k in POLICY_KEYS:
         if k in data:
-            print("  %-15s %s" % (k, json.dumps(data[k])))
+            print("  %-24s %s" % (k, json.dumps(data[k])))
     return 0
 
 
-_STRICT = {"allow_code": [True, False], "sandbox": [False, True],
-           "allow_network": [True, "local", False],
-           "human_approval": ["never", "run", "always"]}
+_STRICT = {
+    "allow_code": [True, False],
+    "sandbox": [False, True],
+    "allow_network": [True, "local", False],
+    "human_approval": ["never", "run", "always"],
+    "allow_hardware_control": [True, False],
+    "allow_firmware_update": [True, False],
+    "sandbox_isolation": ["none", "process", "container", "vm"],
+}
 
+
+def _looser(key, old, new):
+    if key == "max_agent_turns":
+        return int(new) > int(old)
+    order = _STRICT[key]
+    return order.index(new) < order.index(old)
 
 def _looser(key, old, new):
     order = _STRICT[key]
