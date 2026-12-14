@@ -89,7 +89,7 @@ Before submitting your PR, please verify the following checklist:
 
 - [ ] **Standard Library Compliance:** no external libraries were added to `pyproject.toml` or imported into `tawjihlib/`.
 - [ ] **Tests Pass:** all unit tests in `tests/` pass without errors or warnings, and new behavior has tests.
-- [ ] **Documentation Updates:** if CLI options, path syntax keywords, or core behavior changed, `README.md`, `README.ar.md` and `SPEC.md` are updated accordingly.
+- [ ] **Documentation Updates:** if CLI options, path syntax keywords, or core behavior changed, `README.md`, `readme_ar.md` and `SPEC.md` are updated accordingly.
 - [ ] **Clear Commit Messages:** concise and descriptive commit messages summarizing the changes.
 - [ ] **Bilingual Consistency:** user-facing keywords and messages keep symmetry in English and Arabic where applicable.
 
