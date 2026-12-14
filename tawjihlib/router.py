@@ -8,8 +8,6 @@ SPDX-License-Identifier: CC-BY-NC-SA-4.0
 import json
 import time
 from pathlib import Path
-
-from .core import Die, die
 from .providers import (
     _load_config,
     _to_root,
@@ -18,7 +16,6 @@ from .providers import (
 )
 
 LOCAL_KINDS = {"dry", "manual", "ollama"}
-CLOUD_KINDS = {"openai", "anthropic", "gemini"}
 
 
 def estimate_tokens(text):
