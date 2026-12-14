@@ -647,7 +647,7 @@ too (English by default; `--arabic` is the same as `--lang ar`).
 | `mcp [--allow-write] [--allow-run --backend B [--model M]] [--allow-code] [--human-approval always\|run\|never]` | an MCP server for AI assistants on this project (see [AI assistants](#ai-assistants-the-mcp-server)) |
 | `provider list\|add\|set\|policy\|rm\|default\|fallback\|test\|breaker [NAME] ...` | named providers (`set` changes one that exists), retries, rate limits (`--rate`), breakers (`--breaker`) and fallback chains; see [AI providers](#ai-providers) |
 | `health [--local] [--json]` | one report: the policy, each provider (key, answer, breaker), each model server, the GPUs, the disk, the installed libraries |
-| `hw probe\|affinity\|compile\|mlir\|route\|firmware` | this computer's hardware for the project's files, planned under `hardware/` first; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
+| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | other wordings of a file's instructions measured on cases, the winner staged for review; see [Optimizing a file's instructions](#optimizing-a-files-instructions-optimize) |
@@ -1734,6 +1734,10 @@ tawjih.py hw compile 1.2 --name kern --mca       # a file's code with Clang/GCC 
 tawjih.py hw mlir model.mlir --target cpu --emit-llvm # MLIR lowering and a PJRT configuration
 tawjih.py hw route 1.2 --apply --yes             # match a file to this hardware; tag it hw:...
 tawjih.py hw firmware check                      # fwupd: updates available (plan)
+tawjih.py hw bios                                # the firmware read, and what each reading means
+tawjih.py hw sensors                             # temperatures, power, fans; GPUs
+tawjih.py hw vram --params 8B --context 8192 --layers 32 --kv-heads 8 --head-dim 128
+tawjih.py hw vram 1.4 --precision int4           # an architecture file; which GPUs it fits on
 
 tawjih.py route explain 1.2                      # which provider, and why the others not
 tawjih.py route explain 1.2 --apply --yes        # write it as the file's model:
@@ -1753,6 +1757,27 @@ tawjih.py stage --show                           # what the agent proposed
   needs `allow_hardware_control`, and a firmware update
   `allow_firmware_update` and `--yes`: both are off by default.
   `plugins/hw_orchestrator.py` is the same tool as a program of its own.
+- **`hw bios`, `hw sensors` and `hw vram` only read.** None of them can
+  change the firmware, the board or a setting.
+  - `bios` reads the maker and model, the board, the BIOS's vendor, version
+    and date, UEFI or legacy mode, Secure Boot and setup mode, the TPM and
+    the UEFI boot entries. Linux reads them from `/sys`, with no root
+    needed. Windows reads them from the registry; the TPM and boot entries
+    need an administrator there, so they show as not read.
+  - Each reading comes with what it means and, where it matters, what to
+    look at. Examples: a BIOS three or more years old (look for an update
+    for this exact board), Secure Boot off, setup mode on, fields the maker
+    left at a placeholder, a virtual machine's virtual firmware.
+  - `sensors` reads temperatures, power and fans from hwmon, package power
+    from RAPL when readable, and each NVIDIA GPU's temperature, power,
+    clocks and fan. It warns near a limit. Windows shows temperatures only
+    to administrator tools, and AMD and Intel GPUs are not read yet.
+  - `vram` adds up weights at a precision, the KV cache (layers × KV heads
+    × head size × context × batch) and 10% overhead. It does this for
+    `--params N` or an architecture file, prints the assumptions, and says
+    which GPUs it fits on now, or over how many with `--tp`. It is an
+    estimate: `--train` counts Adam's 16 bytes a parameter but not
+    activations.
 - **`route`** estimates the file's work: the tokens it would send, and the
   tags `complex` or `heavy`. Then it keeps or rejects each provider in
   `providers.json`, with its reason:

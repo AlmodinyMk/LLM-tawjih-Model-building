@@ -4,7 +4,10 @@ Probe the processor (instruction sets, caches, NUMA nodes), memory, GPUs and
 toolchains; plan or run a command bound to cores and NUMA nodes; compile a
 file's code side with Clang or GCC and analyse it with LLVM-MCA; lower MLIR
 and write a PJRT configuration; match a file to the hardware; check or apply
-firmware updates through fwupd.
+firmware updates through fwupd; read the firmware (BIOS or UEFI, the board,
+Secure Boot, the TPM, the boot entries) and explain each reading, never
+writing to it; read temperatures, power and fans; estimate the GPU memory a
+model needs and which GPUs it fits on.
 
 Everything is a plan first, written under hardware/; --run executes. Running
 needs the policy's allow_code; binding processes also allow_hardware_control,
@@ -38,6 +41,11 @@ from .runtimes import (
 )
 from .serving import _note
 from .monitor import System, fmt_bytes, gpu_model
+from .arch import TAG as ARCH_TAG, count as arch_count, spec_of
+from .sysinfo import (
+    estimate_vram, explain_firmware, fit_gpus, gib, judge_sensors,
+    parse_count, read_firmware, read_sensors,
+)
 
 ISA_INTEREST = (
     "sse4_2", "avx", "avx2", "fma", "f16c", "bmi1", "bmi2",
@@ -300,6 +308,8 @@ def collect_hardware_profile(root, deep=False, cpuinfo_path="/proc/cpuinfo",
         "memory": {
             "total_bytes": mem.get("total"),
             "avail_bytes": mem.get("avail"),
+            "swap_total_bytes": mem.get("swap_total"),
+            "swap_used_bytes": mem.get("swap_used"),
         },
         "numa": parse_numa_nodes(sys_node_dir=sys_node_dir, numactl_text=numactl_text),
         "gpus": gpus,
@@ -327,6 +337,12 @@ def _hw_probe(a):
     if mem.get("total_bytes"):
         print("  Memory: %s total, %s available" % (
             fmt_bytes(mem["total_bytes"]), fmt_bytes(mem["avail_bytes"])))
+        if mem.get("swap_total_bytes"):
+            print("  Swap:   %s, %s in use" % (
+                fmt_bytes(mem["swap_total_bytes"]),
+                fmt_bytes(mem["swap_used_bytes"] or 0)))
+        elif mem.get("swap_total_bytes") == 0:
+            print("  Swap:   none")
     if prof["numa"]:
         print("  NUMA:   %s" % "; ".join(
             "node %d (CPUs %s)" % (n["node"], n["cpus"] or "?") for n in prof["numa"]))
@@ -801,10 +817,169 @@ def _hw_firmware(a):
     return 0
 
 
+def _save_json(root, name, data):
+    f = _hw_dir(root) / name
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                 encoding="utf-8")
+    return f
+
+
+def _hw_bios(a):
+    """The firmware, read only, and what each reading means. Nothing is
+    written to the firmware or the board."""
+    info = read_firmware()
+    findings = explain_firmware(info)
+    data = {"schema": "tawjih.firmware.v1", "read_at": time.strftime(
+        "%Y-%m-%d %H:%M:%S"), "by": who(), "firmware": info,
+        "findings": findings}
+    if a.save:
+        f = _save_json(a.project, "bios.json", data)
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    print("Firmware (read only, from the %s)" % info["source"])
+    mark = {"info": " ", "note": "!", "warn": "X"}
+    for x in findings:
+        val = x["value"]
+        if isinstance(val, list):
+            print("%s %-14s" % (mark[x["level"]], x["topic"]))
+            for line in val:
+                print("    %s" % line)
+        else:
+            print("%s %-14s %s" % (mark[x["level"]], x["topic"],
+                                   val if val is not None else "(unknown)"))
+        for line in _wrap_text(x["meaning"], 72):
+            print("    " + line)
+        for line in _wrap_text(x["advice"], 72):
+            print("    > " + line)
+    if not findings:
+        print("  nothing could be read on this system")
+    if a.save:
+        print("Saved: %s" % f)
+    return 0
+
+
+def _wrap_text(text, width):
+    import textwrap
+    return textwrap.wrap(text, width) if text else []
+
+
+def _hw_sensors(a):
+    reading = read_sensors()
+    warn = judge_sensors(reading)
+    data = {"schema": "tawjih.sensors.v1", "read_at": time.strftime(
+        "%Y-%m-%d %H:%M:%S"), **reading, "warnings": warn}
+    if a.save:
+        f = _save_json(a.project, "sensors.json", data)
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    print("Sensors")
+    for s in reading["sensors"]:
+        extra = ""
+        if s["kind"] == "temperature" and (s.get("high") or
+                                           s.get("critical")):
+            extra = "  (high %s, critical %s)" % (
+                "%.0f" % s["high"] if s.get("high") else "-",
+                "%.0f" % s["critical"] if s.get("critical") else "-")
+        val = ("%.1f" % s["value"]) if isinstance(s["value"], float) \
+            else str(s["value"])
+        print("  %-12s %-14s %-22s %s %s%s" % (s["kind"], s["chip"][:14],
+                                                str(s["label"])[:22], val,
+                                                s["unit"], extra))
+    for g in reading["gpus"]:
+        def v(x, fmt):
+            return fmt % x if x is not None else "-"
+        print("  GPU %d %s: %s °C, %s of %s W, SM %s of %s MHz, fan %s %%, "
+              "busy %s %%" % (
+                  g["index"], g["name"], v(g["temperature"], "%.0f"),
+                  v(g["power"], "%.0f"), v(g["power_limit"], "%.0f"),
+                  v(g["clock_sm"], "%.0f"), v(g["clock_sm_max"], "%.0f"),
+                  v(g["fan"], "%.0f"), v(g["utilization"], "%.0f")))
+    for w in warn:
+        print("  ! " + w)
+    for n in reading["notes"]:
+        print("  note: " + n)
+    if a.save:
+        print("Saved: %s" % f)
+    return 0
+
+
+def _hw_vram(a):
+    """How much GPU memory a model needs, by part, and which GPUs here it
+    fits on now. An estimate: the assumptions are printed with it."""
+    layers, kv_heads, head_dim = a.layers, a.kv_heads, a.head_dim
+    context = a.context
+    if a.model:
+        st = Store(a.project)
+        n = st.nodes[st.resolve(a.model)]
+        if ARCH_TAG not in n.tags:
+            die("%s is not an architecture file (arch create makes one); "
+                "give --params instead" % a.model)
+        spec = spec_of(n)
+        params = arch_count(spec)["total"]
+        layers = layers or spec["layers"]
+        kv_heads = kv_heads or spec["kv_heads"]
+        head_dim = head_dim or spec["hidden"] // spec["heads"]
+        context = context or spec["context"]
+        source = "%s [%s] %s" % (st.number(n.id), n.id, n.title)
+    elif a.params:
+        try:
+            params = parse_count(a.params)
+        except ValueError as e:
+            die(str(e))
+        source = "--params %s" % a.params
+    else:
+        die("give an architecture file (hw vram REF) or --params (such as "
+            "--params 7B)")
+    try:
+        est = estimate_vram(params, a.precision, layers, kv_heads, head_dim,
+                            context or 4096, a.batch, a.kv_precision,
+                            a.train)
+    except ValueError as e:
+        die(str(e))
+    gpus = [{"index": g["index"], "free": g["free"], "name": g["name"]}
+            for g in (System(a.project).sample().get("gpu") or [])]
+    fit = fit_gpus(est, gpus) if gpus else None
+    data = {"schema": "tawjih.vram.v1", "source": source, **est,
+            "gpus": gpus, "fit": fit}
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    print("GPU memory for %s: %.2fB parameters, %s" % (
+        source, params / 1e9, a.precision))
+    for k, v in est["parts"].items():
+        print("  %-20s %s" % (k.replace("_", " "), gib(v)))
+    print("  %-20s %s  (+ %s a GPU)" % ("total", gib(est["total"]),
+                                        gib(est["per_gpu_fixed"])))
+    if fit is None:
+        print("  no GPUs read here (nvidia-smi); the estimate stands alone")
+    else:
+        for g in gpus:
+            print("  GPU %d %s: %s free" % (g["index"], g["name"],
+                                            gib(g["free"])))
+        if fit["alone"]:
+            print("  fits on one GPU: %s" % ", ".join(map(str,
+                                                          fit["alone"])))
+        elif fit["split_over"]:
+            print("  does not fit on one GPU; split over %d (tensor "
+                  "parallel, --tp %d)" % (fit["split_over"],
+                                          fit["split_over"]))
+        else:
+            print("  does not fit on these GPUs as they are now; a smaller "
+                  "precision (--precision int4) or a shorter context helps")
+    print("assumptions:")
+    for x in est["assumptions"]:
+        print("  - " + x)
+    return 0
+
+
 # ---------------------------------------------------------------------- CLI
 HW_ACTIONS = {"probe": _hw_probe, "affinity": _hw_affinity,
               "compile": _hw_compile, "mlir": _hw_mlir, "route": _hw_route,
-              "firmware": _hw_firmware}
+              "firmware": _hw_firmware, "bios": _hw_bios,
+              "sensors": _hw_sensors, "vram": _hw_vram}
 
 
 def cmd_hw(a):
@@ -876,12 +1051,40 @@ def add_hw_actions(sub, fn_key="fn", fn=cmd_hw):
     sf.add_argument("action", choices=tuple(FWUPD))
     sf.add_argument("--run", action="store_true")
     sf.add_argument("--yes", action="store_true")
+    sb = add("bios", "read the firmware (BIOS or UEFI, board, Secure Boot, "
+             "TPM, boot entries) and explain it; never writes")
+    sb.add_argument("--save", action="store_true",
+                    help="write hardware/bios.json")
+    sb.add_argument("--json", action="store_true")
+    ss = add("sensors", "temperatures, power and fans; GPUs through "
+             "nvidia-smi")
+    ss.add_argument("--save", action="store_true",
+                    help="write hardware/sensors.json")
+    ss.add_argument("--json", action="store_true")
+    sv = add("vram", "GPU memory a model needs, and which GPUs here it fits "
+             "on")
+    sv.add_argument("model", nargs="?", help="an architecture file (arch)")
+    sv.add_argument("--params", help="or a parameter count, such as 7B")
+    sv.add_argument("--precision", default="bf16",
+                    choices=("fp32", "bf16", "fp16", "fp8", "int8", "int4"))
+    sv.add_argument("--kv-precision", choices=("fp32", "bf16", "fp16",
+                                               "fp8", "int8"))
+    sv.add_argument("--context", type=int, help="tokens (4096, or the "
+                    "architecture's)")
+    sv.add_argument("--batch", type=int, default=1)
+    sv.add_argument("--layers", type=int)
+    sv.add_argument("--kv-heads", type=int)
+    sv.add_argument("--head-dim", type=int)
+    sv.add_argument("--train", action="store_true",
+                    help="training with Adam (activations not included)")
+    sv.add_argument("--json", action="store_true")
 
 
 def add_hardware_parser(sub):
     s = sub.add_parser("hw", aliases=["عتاد"], help="this computer's "
                        "hardware: probe, affinity, compile, mlir, route, "
-                       "firmware (plans first; --run executes)")
+                       "firmware, bios, sensors, vram (plans first; --run "
+                       "executes)")
     add_hw_actions(s.add_subparsers(dest="hw_action", required=True))
     return s
 
