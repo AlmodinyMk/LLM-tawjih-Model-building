@@ -672,6 +672,9 @@ this computer has none.
 | `mcp [--allow-write] [--allow-run --backend B [--model M]] [--allow-code] [--human-approval always\|run\|never]` | an MCP server for AI assistants on this project (see [AI assistants](#ai-assistants-the-mcp-server)) |
 | `provider list\|add\|set\|policy\|rm\|default\|fallback\|test\|breaker [NAME] ...` | named providers (`set` changes one that exists), retries, rate limits (`--rate`), breakers (`--breaker`) and fallback chains; see [AI providers](#ai-providers) |
 | `health [--local] [--json]` | one report: the policy, each provider (key, answer, breaker), each model server, the GPUs, the disk, the installed libraries |
+| `hw probe\|affinity\|compile\|mlir\|route\|firmware` | this computer's hardware for the project's files, planned under `hardware/` first; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
+| `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
+| `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | a model server on Kubernetes (through kubectl) or as a systemd service on your machines (through ansible-playbook); changes need `--yes`; see [On a cluster or on your own machines](#on-a-cluster-or-on-your-own-machines-k8s-and-ansible) |
 | `runtime list\|add\|rm\|default\|check\|jobs\|status\|logs\|cancel\|collect` | where long jobs run, and the project's jobs; see [Runtimes](#runtimes-where-jobs-run) |
 | `arch create\|derive\|list\|show\|validate\|set\|diff\|components\|mutate\|export\|build\|rank` | language-model architectures as three-faced files; see [The architecture lab](#the-architecture-lab) |
@@ -1709,6 +1712,72 @@ The run record and each step's usage list the rules, so such a run is never
 taken for a real one, and `--resume` does not reuse kept answers while a
 rule is given.
 
+## Hardware, routing and agents: `hw`, `route`, `agent`
+
+Three commands that each stop short of acting on their own: `hw` plans
+before it runs, `route` explains before it applies, and `agent` stages
+changes that only a person can apply.
+
+```
+tawjih.py hw probe --save                        # CPU, instruction sets, NUMA, GPUs, toolchains
+tawjih.py hw affinity --cores 0-3 -- python3 job.py   # a launcher bound to cores (plan)
+tawjih.py hw compile 1.2 --name kern --mca       # a file's code with Clang/GCC and LLVM-MCA (plan)
+tawjih.py hw mlir model.mlir --target cpu --emit-llvm # MLIR lowering and a PJRT configuration
+tawjih.py hw route 1.2 --apply --yes             # match a file to this hardware; tag it hw:...
+tawjih.py hw firmware check                      # fwupd: updates available (plan)
+
+tawjih.py route explain 1.2                      # which provider, and why the others not
+tawjih.py route explain 1.2 --apply --yes        # write it as the file's model:
+tawjih.py route status                           # every provider's breaker
+tawjih.py route trip cloud    |  route reset
+
+tawjih.py agent run "Add a check to 1.2"         # the run's plan and limits only
+tawjih.py agent run "Add a check to 1.2" --execute
+tawjih.py agent list   |  agent show ID
+tawjih.py stage --show                           # what the agent proposed
+```
+
+- **`hw`** writes everything under `hardware/` first: `profile.json`,
+  launchers in `affinity/`, builds in `builds/` with `build.json`, MLIR in
+  `mlir/` with its PJRT configuration, and `routes.json`. `--run` executes
+  and needs the policy's `allow_code`. Binding a process to cores also
+  needs `allow_hardware_control`, and a firmware update
+  `allow_firmware_update` and `--yes`: both are off by default.
+  `plugins/hw_orchestrator.py` is the same tool as a program of its own.
+- **`route`** estimates the file's work: the tokens it would send, and the
+  tags `complex` or `heavy`. Then it keeps or rejects each provider in
+  `providers.json`, with its reason:
+  - a file tagged `private`, `local-only` or `no-cloud` goes only to a
+    provider on this computer;
+  - the policy's `allow_network` is obeyed;
+  - a provider whose breaker is open is skipped.
+
+  Light work prefers a provider on this computer, heavy work one in the
+  cloud (`--prefer` changes it). `--apply` writes the chosen provider as
+  the file's `model:`, and runs then use that provider. The breakers are
+  those of `provider set --breaker`, in `history/breakers.json`, so `route
+  trip` and `route reset` act on real runs too.
+- **`agent`** plans, then works in turns with five tools:
+  `list_nodes`, `read_node`, `search`, `propose_stage` and `finish`. A
+  verifier then checks what it staged. It cannot write a file:
+  `propose_stage` stages the change as `edit --stage` does, after checking
+  that code parses, and a person applies it with `stage --apply`. The
+  policy limits it:
+  - `max_agent_turns` (12 by default) caps its turns, whatever
+    `--max-turns` asks;
+  - `sandbox_isolation` decides what it may read of private files:
+    `strict` nothing, `process` only with a provider on this computer,
+    `none` like any file.
+
+  The same call twice in a row stops it (`aborted_loop`). Each run is kept
+  in `history/agents/` with every turn, its observation and who ran it.
+
+`hw probe` and `hw compile --mca --run` were run here with the real Clang
+18 and `llvm-mca` on an Intel Xeon (Sapphire Rapids) with two CPUs. The
+rest was tested against stand-ins: a stand-in compiler, providers in
+`providers.json` with no server behind them, and an agent given its answers
+by the test. No GPU, NUMA machine, firmware update or real model was used.
+
 ## The project's policy
 
 `tawjih.policy.json` holds limits a project sets for itself. It can only
@@ -1721,6 +1790,10 @@ tawjih.py policy set --allow-code false        # refuse --allow-code and sandbox
 tawjih.py policy set --allow-network local     # only providers on this computer
 tawjih.py policy set --sandbox true            # code always runs in the sandbox
 tawjih.py policy set --human-approval run      # the least an MCP server may use
+tawjih.py policy set --allow-hardware-control true --yes   # hw affinity --run
+tawjih.py policy set --allow-firmware-update true --yes    # hw firmware update --run
+tawjih.py policy set --sandbox-isolation strict  # agents read no private file
+tawjih.py policy set --max-agent-turns 6       # at most 6 turns an agent run
 tawjih.py policy show
 tawjih.py policy reset --yes
 ```

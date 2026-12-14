@@ -7,8 +7,6 @@ SPDX-License-Identifier: CC-BY-NC-SA-4.0
 """
 import json
 import sys
-import tempfile
-import time
 import unittest
 from pathlib import Path
 
