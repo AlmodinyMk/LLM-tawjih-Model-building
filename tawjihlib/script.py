@@ -1,6 +1,6 @@
 """Management statements: CREATE, EDIT, MOVE, COPY, MERGE, DELETE, CHECK,
-GC and PATH, in English or Arabic, translated into the program's own
-commands (see the command do).
+GC, PATH and REPORT, in English or Arabic, translated into the program's
+own commands (see the command do).
 
 Part of Tawjih. Copyright (c) 2026 Mohammed Khalid Almodiny
 SPDX-License-Identifier: CC-BY-NC-SA-4.0
@@ -29,7 +29,29 @@ OPS = {
     "CHECK": "CHECK", "افحص": "CHECK",
     "GC": "GC", "نظّف": "GC", "نظف": "GC",
     "PATH": "PATH", "مسار": "PATH",
+    "REPORT": "REPORT", "تقرير": "REPORT",
 }
+REPORT_KINDS = {
+    "PROJECT": "project", "مشروع": "project", "المشروع": "project",
+    "ROUTES": "flow", "FLOW": "flow", "OUTPUTS": "flow",
+    "مسارات": "flow", "المسارات": "flow", "تدفق": "flow",
+    "DEPENDENCIES": "deps", "DEPS": "deps", "اعتماديات": "deps",
+    "الاعتماديات": "deps",
+    "BUILD": "build", "بناء": "build", "البناء": "build",
+    "HARDWARE": "hardware", "عتاد": "hardware", "العتاد": "hardware",
+    "AI": "ai", "ذكاء": "ai", "النماذج": "ai",
+    "ERRORS": "errors", "أخطاء": "errors", "اخطاء": "errors",
+    "الأخطاء": "errors", "الاخطاء": "errors",
+    "HISTORY": "history", "سجل": "history", "السجل": "history",
+    "FULL": "full", "شامل": "full",
+    "COMPARE": "compare", "قارن": "compare", "مقارنة": "compare",
+}
+REPORT_WORDS = {
+    "FOR": "FOR", "عن": "FOR", "FROM": "FROM", "من": "FROM",
+    "FORMAT": "FORMAT", "بصيغة": "FORMAT", "صيغة": "FORMAT",
+    "TO": "TO", "إلى": "TO", "الى": "TO",
+}
+LAST_RUN = {"last", "last_run", "latest", "آخر", "اخر", "الأخير", "الاخير"}
 PLACES = {
     "UNDER": "UNDER", "تحت": "UNDER", "INTO": "INTO", "في": "INTO",
     "FROM": "FROM", "من": "FROM", "SIDE": "SIDE", "جانب": "SIDE",
@@ -184,6 +206,8 @@ def translate(tokens, backend="dry", yes=False, providers=()):
         if rest:
             raise ScriptError("GC takes nothing: " + text)
         return ["gc"] + (["--yes"] if yes else []), True
+    if op == "REPORT":
+        return _report_argv(rest, text), False
     # PATH
     need(2, "a name and its statements")
     name = rest[0]
@@ -191,6 +215,52 @@ def translate(tokens, backend="dry", yes=False, providers=()):
         raise ScriptError("PATH needs a name first (letters, digits, '_', "
                           "'-'): " + text)
     return ["path", name] + rest[1:], False
+
+
+def _report_argv(rest, text):
+    """REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file];
+    REPORT COMPARE run run [FORMAT f] [TO file]."""
+    if not rest:
+        raise ScriptError("REPORT needs what to report: PROJECT, ROUTES, "
+                          "DEPENDENCIES, BUILD, HARDWARE, AI, ERRORS, "
+                          "HISTORY, FULL or COMPARE: " + text)
+    kind = _word(REPORT_KINDS, rest[0])
+    if kind is None:
+        raise ScriptError("unknown report '%s': " % rest[0] + text)
+    argv, i = ["report", kind], 1
+    if kind == "compare":
+        if len(rest) < 3:
+            raise ScriptError("REPORT COMPARE run run: " + text)
+        argv += [_run_ref(rest[1]), _run_ref(rest[2])]
+        i = 3
+    while i < len(rest):
+        w = _word(REPORT_WORDS, rest[i])
+        if w is None or i + 1 >= len(rest):
+            raise ScriptError("REPORT KIND [FOR path] [FROM run] [FORMAT "
+                              "md|json|csv|html] [TO file]: " + text)
+        v = rest[i + 1]
+        if w == "FOR":
+            if v.casefold() not in ("project", "المشروع", "مشروع"):
+                argv += ["--path", v]
+        elif w == "FROM":
+            argv += ["--run", _run_ref(v)]
+        elif w == "FORMAT":
+            f = v.lower()
+            if f == "pdf":
+                raise ScriptError("PDF is not written here: FORMAT HTML, "
+                                  "then print it to PDF from a browser: "
+                                  + text)
+            if f not in ("md", "markdown", "json", "csv", "html"):
+                raise ScriptError("FORMAT is md, json, csv or html: " + text)
+            argv += ["--format", "md" if f == "markdown" else f]
+        else:
+            argv += ["-o", v]
+        i += 2
+    return argv
+
+
+def _run_ref(v):
+    return "last" if v.casefold() in LAST_RUN else v
 
 
 def translate_script(text, backend="dry", yes=False, providers=()):

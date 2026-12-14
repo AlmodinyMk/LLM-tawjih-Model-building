@@ -1277,6 +1277,84 @@ read the traces.
   run's baseline. Then `stage_change(..., "instructions", text, why)`
   writes `stage/ID.instructions.json`, and `stage --apply` writes the file.
 
+## Reports
+
+`tawjih report KIND [--run RUN] [--path NAME] [--since DATE | --days N]
+[--only KINDS] [--format md|json|csv|html] [-o FILE]` (`تقرير`); `report
+compare RUN RUN`; `report events` (JSON lines).
+
+- **Events.** Each record becomes one or more events of the shape
+  `tawjih.event.v1`: `time`, `epoch` (to order events in the same second),
+  `kind`, `name`, `status`, `by` (a name), `ref` (the run or record id),
+  `files` (file ids), `seconds`, `calls`, `tokens_in`, `tokens_out`,
+  `provider`, `model`, `error`, `source` (the record's path) and `details`.
+- **Kinds of event and their record:**
+  - `run` and one `step` per step: `history/production-ID.json`. A step's
+    details hold its number, title, tree, `from` (the files it received
+    from), cached, stale and `machine_sha`.
+  - `eval`: `runs/eval-*.json`, `passed` when every case passed.
+  - `version`: `history/ID-STAMP.md`.
+  - `server`, and `hardware` for `hw ...` actions: `history/servers-*.jsonl`.
+  - `mcp`: `history/mcp-*.jsonl`.
+  - `provider-test`: `runs/provider-tests.jsonl`.
+  - `agent`: `history/agents/`.
+  - `optimize`: `history/optimize/`.
+  - `server-bench`: `history/bench-*.json`.
+  - `bench`, `plan` and `build`: `hardware/bench/`, `hardware/plans/` and
+    `hardware/builds/*/build.json`.
+  - `release`: the `release.json` inside `releases/*.zip`.
+  - `job`: `models/jobs/*/job.json`.
+  - `staged`: `stage/`.
+
+  Unreadable records are skipped. Events are ordered by time, then epoch.
+- **Runs** are named by id, by a path's name (its last run), or `last`.
+  `--run` goes with `flow` (that run's steps), `errors`, `history` and `ai`
+  (that run's events only), and `compare`.
+- **The reports:**
+  - `project`: counts of files, trees, files with a machine side, paths,
+    runs and failed runs; events by kind.
+  - `flow`: each path's runs, and how many times an output went from file
+    A to file B (and failed there).
+  - `deps`:
+    - each path's files and trees;
+    - files with a machine side that no path uses;
+    - files in a path with no machine side;
+    - the ends of paths (files whose output goes nowhere further);
+    - links between files;
+    - `check`'s errors and warnings.
+  - `build`: `hw compile` builds; releases (files, bytes, digest, version);
+    runtime jobs.
+  - `hardware`: `bench`, `plan`, `hw` and `server-bench` events; and each
+    file's step times across runs (median, maximum).
+  - `ai`:
+    - per provider and model: calls, tokens, seconds, cached steps;
+    - `where`: `local` or `cloud`, as `route` decides;
+    - cost from `prices.json`;
+    - each path's latest evaluation;
+    - agent, optimize, provider-test and mcp events.
+  - `errors`: failed runs, steps, jobs and provider tests; evaluations with
+    a failed case; mcp calls whose status is not ok; `check`'s problems.
+  - `history`: every event but steps (`--only` filters by kind).
+  - `full`: all of the above.
+  - `compare`:
+    - the conditions of both runs (path, input sha, provider, model,
+      version, resumed, status, seconds, calls, tokens, cached steps), each
+      marked same or not;
+    - each step side by side, with its machine side `same` or `changed`;
+    - notes naming what differs.
+
+    The two must be different runs.
+- **Output.** Markdown, HTML, JSON and CSV start from the same sections. A
+  CSV with several tables gets a `section` column. Markdown and HTML start
+  with when and from what the report was made. A report writes only the
+  file `-o` names.
+- **In `do`:**
+  - `REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file]`, where FOR
+    `project` (`المشروع`) means the whole project;
+  - `REPORT COMPARE run run`;
+  - `last_run`, `آخر` and `الأخير` mean `last`;
+  - `FORMAT PDF` is refused, pointing to HTML.
+
 ## Clusters and fleets
 
 `tawjih k8s ACTION [NAME]` (`عنقود`) and `tawjih ansible ACTION NAME`

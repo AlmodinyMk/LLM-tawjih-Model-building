@@ -651,6 +651,7 @@ too (English by default; `--arabic` is the same as `--lang ar`).
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
+| `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | reports from everything Tawjih has recorded; see [Reports](#reports-report) |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | other wordings of a file's instructions measured on cases, the winner staged for review; see [Optimizing a file's instructions](#optimizing-a-files-instructions-optimize) |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | a model server on Kubernetes (through kubectl) or as a systemd service on your machines (through ansible-playbook); changes need `--yes`; see [On a cluster or on your own machines](#on-a-cluster-or-on-your-own-machines-k8s-and-ansible) |
 | `runtime list\|add\|rm\|default\|check\|jobs\|status\|logs\|cancel\|collect` | where long jobs run, and the project's jobs; see [Runtimes](#runtimes-where-jobs-run) |
@@ -863,6 +864,62 @@ Its `apply_approval_decision` writes the file it is given directly when
 told `APPROVE`, `اعتمد` or `موافق`; `tawjih optimize` does not use it, and
 stages instead.
 
+## Reports: `report`
+
+Tawjih keeps a record of its files, paths and events in several places,
+each in its own shape:
+- path runs and each step: `history/production-*.json`;
+- evaluations: `runs/eval-*.json`;
+- earlier versions of files: `history/ID-STAMP.md`;
+- servers and hardware actions: `history/servers-*.jsonl`;
+- assistants' calls: `history/mcp-*.jsonl`;
+- agents, optimizing and server benchmarks: `history/agents/`,
+  `history/optimize/`, `history/bench-*.json`;
+- hardware benches, plans and builds: `hardware/`;
+- releases, runtime jobs and staged changes: `releases/`, `models/jobs/`,
+  `stage/`;
+- provider tests: `runs/provider-tests.jsonl`.
+
+`tawjih report` (`تقرير`) reads them all as they are, into one list of
+events of a single shape (`tawjih.event.v1`: time, kind, name, status,
+who, the run, the files, seconds, calls, tokens, provider, model, error,
+the record it came from). It builds its reports from that list and from
+the project's files and paths. Nothing is collected twice, and a report
+writes nothing in the project: it goes to the screen, or to the file `-o`
+names.
+
+```
+tawjih.py report project                         # files, trees, paths, runs, events by kind
+tawjih.py report flow                            # each path's runs; outputs passed between files
+tawjih.py report flow --run last                 # one run step by step: from which files, status, time, provider
+tawjih.py report deps                            # paths and their files; files no path uses; ends of paths; check
+tawjih.py report build                           # hw compile builds, releases (files, size, digest), jobs
+tawjih.py report hardware                        # bench, plans, hw actions; each file's step times
+tawjih.py report ai                              # calls, tokens, time and cost by provider and model; evaluations
+tawjih.py report errors --run last               # failed runs, steps, cases, jobs, calls; check's problems
+tawjih.py report history --since 2026-12-01      # every event, oldest first (--only run,eval,version ...)
+tawjih.py report full --format html -o report.html
+tawjih.py report compare p1-20261214-101941 last # two runs: conditions, then each step
+tawjih.py report events > events.jsonl           # the unified events themselves, one JSON a line
+```
+
+- A run is named by its id (as in `history/production-ID.json`), by a
+  path's name for its last run, or by `last`.
+- `compare` first sets out the conditions of the two runs: input, provider,
+  model, Tawjih's version, and each file's machine side. It says when they
+  differ, because then the runs are not the same work.
+- Formats are `md`, `json`, `csv` (one table; with several, a `section`
+  column) and `html` (print it to PDF from a browser).
+- Every report says what it was built from, and when. Times and tokens are
+  as recorded; hardware plans are marked as estimates.
+
+The same, as management statements: `REPORT KIND [FOR path] [FROM run]
+[FORMAT md|json|csv|html] [TO file]`, and `REPORT COMPARE run run`. In
+Arabic: تقرير, with عن, من, بصيغة and إلى. The kinds are PROJECT, ROUTES,
+DEPENDENCIES, BUILD, HARDWARE, AI, ERRORS, HISTORY and FULL (مشروع،
+مسارات، اعتماديات، بناء، عتاد، ذكاء، أخطاء، سجل، شامل). `FROM last_run` or
+`من آخر` is the last run.
+
 ## Management statements: `do`
 
 Several file operations can be written as statements, in English or
@@ -884,6 +941,7 @@ python tawjih.py do --file ops.txt --run
 | `CHECK [ref]` (افحص) | `check` |
 | `GC` (نظّف) | `gc` |
 | `PATH name statements` (مسار) | `path`: the rest is the path language, with `,` between its statements |
+| `REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file]` (تقرير، عن، من، بصيغة، إلى) | `report`; see [Reports](#reports-report) |
 
 Statements are separated by a new line, `/`, `;` or `؛`; a line starting
 with `#` is a comment. Every statement is checked before any runs, and the

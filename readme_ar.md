@@ -436,6 +436,7 @@ tawjih dashboard --interval 5     # التحديث كل 5 ثوانٍ
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | عتاد هذا الجهاز لملفات المشروع، بخطة في `hardware/` أولاً؛ والبرامج الثابتة والحساسات وذاكرة GPU التي يحتاجها نموذج، قراءةً فقط (انظر «العتاد والتوجيه والوكلاء») |
 | `route explain\|status\|trip\|reset` | مزوّد الملف بحسب عمله وخصوصيته والسياسة والقواطع |
 | `agent run\|list\|show` | وكيل محدود يقترح تغييرات للمراجعة ولا يكتب ملفاً |
+| `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | تقارير من كل ما سجّله توجيه؛ انظر [التقارير](#التقارير-report) |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | صيغ أخرى لتعليمات ملف تُقاس على حالات، والفائزة تُجهَّز للمراجعة؛ انظر [تحسين تعليمات ملف](#تحسين-تعليمات-ملف-optimize) |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | خادم نماذج على Kubernetes (عبر kubectl) أو كخدمة systemd على أجهزتك (عبر ansible-playbook)؛ التغييرات تحتاج `--yes`؛ انظر [على عنقود أو على أجهزتك](#على-عنقود-أو-على-أجهزتك-k8s-و-ansible) |
 | `runtime list\|add\|rm\|default\|check\|jobs\|status\|logs\|cancel\|collect` | أين تعمل المهام الطويلة، ومهام المشروع؛ انظر [بيئات التنفيذ](#بيئات-التنفيذ-أين-تعمل-المهام) |
@@ -569,6 +570,58 @@ tawjih.py optimize list
 
 و`tawjihlib.optimize` هو المحرك تحته للاستعمال من بايثون: يقيس `run_optimization` المرشحين بدالة تعطيها له، ويكتب `save_run_artifacts` سجلَّي JSON وMarkdown، ويعرض `launch_offline_viewer` تشغيلاً في نافذة لينكس (GTK، وإلا Tkinter). أما `apply_approval_decision` فيه فيكتب الملف المعطى له مباشرة عند `APPROVE` أو `اعتمد` أو `موافق`؛ ولا يستعمله `tawjih optimize`، بل يجهّز بدلاً من ذلك.
 
+## التقارير: `report`
+
+يحتفظ توجيه بسجل لملفاته ومساراته وأحداثه في عدة أماكن، لكلٍّ منها شكله:
+- تشغيلات المسارات وكل خطوة: `history/production-*.json`؛
+- التقييمات: `runs/eval-*.json`؛
+- النسخ السابقة من الملفات: `history/ID-STAMP.md`؛
+- الخوادم وأفعال العتاد: `history/servers-*.jsonl`؛
+- استدعاءات المساعدين: `history/mcp-*.jsonl`؛
+- الوكلاء والتحسين وقياس الخوادم: `history/agents/` و`history/optimize/`
+  و`history/bench-*.json`؛
+- قياسات العتاد وخططه وبناؤه: `hardware/`؛
+- الإصدارات ومهام بيئات التنفيذ والتغييرات المجهّزة: `releases/` و`models/jobs/`
+  و`stage/`؛
+- اختبارات المزوّدين: `runs/provider-tests.jsonl`.
+
+يقرؤها `tawjih report` (`تقرير`) كلها كما هي، في قائمة واحدة من الأحداث بشكل واحد
+(`tawjih.event.v1`: الوقت، والنوع، والاسم، والحالة، ومن قام به، والتشغيل،
+والملفات، والثواني، والاستدعاءات، والرموز، والمزوّد، والنموذج، والخطأ، والسجل الذي
+جاء منه). ويبني تقاريره من هذه القائمة ومن ملفات المشروع ومساراته. لا يُجمع شيء
+مرتين، ولا يكتب التقرير شيئاً في المشروع: يذهب إلى الشاشة، أو إلى الملف الذي
+يسمّيه `-o`.
+
+```
+tawjih.py report project                         # الملفات والأشجار والمسارات والتشغيلات والأحداث بأنواعها
+tawjih.py report flow                            # تشغيلات كل مسار، والمخرجات المنقولة بين الملفات
+tawjih.py report flow --run last                 # تشغيل واحد خطوة خطوة: من أي الملفات، والحالة، والزمن، والمزوّد
+tawjih.py report deps                            # المسارات وملفاتها، والملفات التي لا يستعملها مسار، ونهايات المسارات، وcheck
+tawjih.py report build                           # بناء hw compile، والإصدارات (الملفات والحجم والبصمة)، والمهام
+tawjih.py report hardware                        # bench والخطط وأفعال hw، وزمن خطوات كل ملف
+tawjih.py report ai                              # الاستدعاءات والرموز والزمن والكلفة لكل مزوّد ونموذج، والتقييمات
+tawjih.py report errors --run last               # التشغيلات والخطوات والحالات والمهام والاستدعاءات الفاشلة، ومشكلات check
+tawjih.py report history --since 2026-12-01      # كل الأحداث من الأقدم (--only run,eval,version ...)
+tawjih.py report full --format html -o report.html
+tawjih.py report compare p1-20261214-101941 last # تشغيلان: الظروف أولاً، ثم كل خطوة
+tawjih.py report events > events.jsonl           # الأحداث الموحّدة نفسها، كائن JSON في كل سطر
+```
+
+- يُسمّى التشغيل بمعرّفه (كما في `history/production-ID.json`)، أو باسم مسار
+  لآخر تشغيل له، أو بـ`last`.
+- يعرض `compare` أولاً ظروف التشغيلين: المدخل، والمزوّد، والنموذج، وإصدار توجيه،
+  والوجه الآلي لكل ملف. ويقول متى تختلف، لأن التشغيلين حينها ليسا العمل نفسه.
+- الصيغ: `md` و`json` و`csv` (جدول واحد؛ ومع عدة جداول عمود `section`) و`html`
+  (اطبعه PDF من المتصفح).
+- يذكر كل تقرير مما بُني ومتى. الأزمنة والرموز كما سُجّلت، وخطط العتاد معلَّمة
+  بأنها تقديرات.
+
+والأمر نفسه عبارةَ إدارة: `REPORT KIND [FOR path] [FROM run] [FORMAT
+md|json|csv|html] [TO file]`، و`REPORT COMPARE run run`. وبالعربية: تقرير،
+مع عن ومن وبصيغة وإلى. والأنواع: PROJECT وROUTES وDEPENDENCIES وBUILD وHARDWARE
+وAI وERRORS وHISTORY وFULL (مشروع، مسارات، اعتماديات، بناء، عتاد، ذكاء، أخطاء، سجل،
+شامل). و`FROM last_run` أو `من آخر` هو آخر تشغيل.
+
 ## عبارات الإدارة: `do`
 
 يمكن كتابة عدة عمليات على الملفات كعبارات، بالإنجليزية أو العربية، وتشغيلها بالترتيب. يترجم `do` كل واحدة إلى أمر البرنامج الخاص به ويعرض القائمة؛ لا يعمل شيء دون `--run`.
@@ -588,6 +641,7 @@ python tawjih.py do --file ops.txt --run
 | `CHECK [ref]` (افحص) | `check` |
 | `GC` (نظّف) | `gc` |
 | `PATH name statements` (مسار) | `path`: الباقي هو لغة المسار، مع `,` بين عباراتها |
+| `REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file]` (تقرير، عن، من، بصيغة، إلى) | `report`؛ انظر [التقارير](#التقارير-report) |
 
 تُفصل العبارات بسطر جديد، أو `/`، أو `;` أو `؛`؛ السطر الذي يبدأ بـ `#` هو تعليق. تُفحص كل عبارة قبل تشغيل أي منها، وأول فشل يوقف البقية. لا يزيل `DELETE` و`GC` و`MERGE` شيئاً دون `--yes`. تُقرأ الأرقام عند تشغيل كل عبارة، لذا بعد `MOVE` قد تسمّي ملفات أخرى: في السكربتات استعمل المعرّفات أو الأسماء المستعارة. هذه الكلمات ليست من كلمات لغة المسار، فتبقى `في` و`من` حرّة هناك.
 

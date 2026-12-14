@@ -148,6 +148,8 @@ CARDS = [
          "Which provider for a file, and why not the others."),
         ("route trip", "breaker", "route trip NAME",
          "Keep a provider out for a while; route reset lets it back."),
+        ("report", "records", "report flow --run last",
+         "Every run, step, evaluation and event, read into one report."),
         ("agent", "stage", "agent run TEXT --execute",
          "Plans, reads files and stages changes; never writes one."),
         ("optimize", "improve", "optimize run REF --cases FILE",
@@ -317,6 +319,12 @@ TOPICS = {
          "passed, its median is at least 3% lower and its slow runs stay "
          "under the baseline's median. --approve RUN keeps its settings in "
          "hardware/plans/; nothing on the system changes."),
+        ("Project reports", "tawjih.py report full --format html -o r.html\n"
+         "tawjih.py report compare p1-20261214-101941 last\n"
+         "One list of events from every record Tawjih keeps (runs and "
+         "steps, evaluations, versions, servers, hardware, agents, "
+         "releases, jobs), and reports on it: project, flow, deps, build, "
+         "hardware, ai, errors, history, full. In do: REPORT, تقرير."),
         ("Reports", "tawjih.py hw report inventory --format md -o hw.md\n"
          "tawjih.py hw report audit --format csv\n"
          "inventory, sensors, bench, plans and audit (who ran, approved or "

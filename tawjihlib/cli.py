@@ -65,6 +65,7 @@ from .clusters import add_cluster_parsers
 from .hardware import add_hardware_parser
 from .agents import add_agent_parser
 from .optimizer import add_optimize_parser
+from .reports import add_report_parser
 from .router import add_router_parser
 from .runtimes import KINDS as RUNTIME_KINDS, TEMPLATES as RUNTIME_TEMPLATES, cmd_runtime  # noqa: E501
 from .home import TOPICS, cmd_home
@@ -152,7 +153,7 @@ def resolve_backend(a):
 
 def cmd_do(a):
     """Management statements (CREATE, EDIT, MOVE, COPY, MERGE, DELETE,
-    CHECK, GC, PATH; in Arabic too), translated into commands. Without
+    CHECK, GC, PATH, REPORT; in Arabic too), translated into commands. Without
     --run it only shows them; DELETE, GC and MERGE also need --yes to
     remove anything, and EDIT stages its proposal unless --yes."""
     text = " ".join(a.statements)
@@ -1168,7 +1169,7 @@ def build_parser():
     s.set_defaults(fn=cmd_approve)
 
     s = sub.add_parser("do", help="management statements: CREATE, EDIT, "
-                       "MOVE, COPY, MERGE, DELETE, CHECK, GC, PATH (Arabic "
+                       "MOVE, COPY, MERGE, DELETE, CHECK, GC, PATH, REPORT (Arabic "
                        "too); shown unless --run")
     s.add_argument("statements", nargs="*")
     s.add_argument("--file", help="a script of statements, one per line")
@@ -1235,6 +1236,7 @@ def build_parser():
     add_hardware_parser(sub)
     add_agent_parser(sub)
     add_optimize_parser(sub)
+    add_report_parser(sub)
     add_router_parser(sub)
 
     s = sub.add_parser("provider", help="named providers (providers.json): "
