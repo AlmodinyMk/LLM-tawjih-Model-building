@@ -59,8 +59,8 @@ class CircuitBreakerStore:
                 if isinstance(d, dict):
                     d.setdefault("providers", {})
                     return d
-            except ValueError:
-                pass
+            except ValueError as exc:
+                return {"providers": {}, "_load_error": str(exc)}
         return {"providers": {}}
 
     def save(self):
