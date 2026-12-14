@@ -1035,6 +1035,52 @@ plan; `--run` executes it.
 - `firmware list|check|update`: the `fwupdmgr` commands. `update --run`
   needs the policy's `allow_firmware_update` and `--yes`, and is noted in
   `history/servers-DATE.jsonl`.
+- `bios [--save] [--json]`: `tawjih.firmware.v1`, with `firmware` (the
+  readings) and `findings` (what they mean). Nothing is written to the
+  firmware.
+  - On Linux the readings come from:
+    - `/sys/class/dmi/id` (vendor, product, board, BIOS vendor, version,
+      date and release, chassis type);
+    - `/sys/firmware/efi`, whose presence means UEFI, else `legacy`;
+    - the EFI global variables `SecureBoot`, `SetupMode`, `BootCurrent`,
+      `BootOrder` and `Boot####` (`EFI_LOAD_OPTION`: attribute bit 0 is
+      active, then a UTF-16 description);
+    - `/sys/class/tpm/tpm*/tpm_version_major`.
+  - On Windows they come from `HKLM\HARDWARE\DESCRIPTION\System\BIOS`,
+    `PEFirmwareType` (1 legacy, 2 UEFI) and `UEFISecureBootEnabled`. The TPM
+    and the boot entries are null there.
+  - Each finding has `topic`, `value`, `meaning`, `advice` and `level`
+    (`info`, `note` or `warn`). Notes are given for:
+    - a BIOS date three or more years old, except on a virtual machine;
+    - placeholder fields;
+    - legacy mode;
+    - Secure Boot off;
+    - no TPM.
+
+    Setup mode on is a warning. A virtual machine is recognised by its
+    vendor, product or BIOS strings. `--save` writes `hardware/bios.json`.
+- `sensors [--save] [--json]`: `tawjih.sensors.v1`.
+  - `sensors`: hwmon `temp*` (°C, with `_max` and `_crit`), `power*` (W)
+    and `fan*` (RPM), plus RAPL package power from two `energy_uj`
+    readings 0.5 s apart.
+  - `gpus`: from `nvidia-smi`: temperature, power and its limit, SM clock
+    and its maximum, fan and use.
+  - `warnings`: a temperature within 5 °C of its critical or high limit; a
+    GPU at 85 °C or more; a GPU drawing 97% or more of its power limit.
+  - `notes`: what could not be read.
+- `vram [REF | --params N] [--precision] [--kv-precision] [--context]
+  [--batch] [--layers --kv-heads --head-dim] [--train] [--json]`: an
+  estimate, `tawjih.vram.v1`.
+  - weights: parameters × bytes of the precision (fp32 4; bf16 and fp16 2;
+    fp8 and int8 1; int4 0.5).
+  - KV cache: 2 × layers × KV heads × head size × bytes × context × batch,
+    in bf16 for quantised weights unless `--kv-precision`.
+  - `--train`: brings the total to 16 bytes a parameter.
+  - overhead: 10% of the sum, plus 512 MiB on each GPU.
+  - An architecture file gives the parameters (by `arch`'s count), the
+    layers, the KV heads, the head size and the context.
+  - `fit`: the GPUs with enough free memory alone, and the smallest k for
+    which the k GPUs with the most free memory each hold total/k + 512 MiB.
 
 ## Routing
 
