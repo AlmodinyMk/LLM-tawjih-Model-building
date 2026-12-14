@@ -388,7 +388,8 @@ def breaker_note(root, name, cfg, ok):
         st["failures"] = int(st.get("failures", 0)) + 1
         st["last"] = time.strftime("%Y-%m-%d %H:%M:%S")
         if st["failures"] >= failures:
-            st["open_until"] = time.time() + cooldown
+            st["opened_at"] = time.time()
+            st["open_until"] = st["opened_at"] + cooldown
             st["opened"] = st["last"]
             print("  %s: %d failures in a row; its breaker is open for %.0f s"
                   % (name, st["failures"], cooldown), file=sys.stderr)
@@ -463,27 +464,7 @@ def load_providers(root):
     data.setdefault("fallback", {})
     data.setdefault("default", "")
     return data
-POLICY_FILE = "tawjih.policy.json"
-POLICY_KEYS = {
-    "allow_code": (True, False),
-    "allow_network": (True, False, "local"),
-    "sandbox": (True, False),
-    "human_approval": ("always", "run", "never"),
-    "allow_hardware_control": (True, False),
-    "allow_firmware_update": (True, False),
-    "sandbox_isolation": ("process", "strict", "none"),
-    "max_agent_turns": tuple(range(1, 101)),
-}
-POLICY_DEFAULT = {
-    "allow_code": True,
-    "allow_network": True,
-    "sandbox": False,
-    "human_approval": "never",
-    "allow_hardware_control": False,
-    "allow_firmware_update": False,
-    "sandbox_isolation": "process",
-    "max_agent_turns": 12,
-}
+
 
 def default_backend(root):
     """The provider used when none is named: providers.json's default, or
@@ -658,7 +639,7 @@ def call_model(store_root, backend, prompt, model="", fallback=True):
     for k, (name, cfg) in enumerate(chain):
         policy = dict(DEFAULT_POLICY, **{x: cfg[x] for x in DEFAULT_POLICY
                                          if x in cfg})
-        left = breaker_open(store_root, name) if breaker_settings(cfg) else 0
+        left = breaker_open(store_root, name)    # its own, or route trip
         if left:
             skipped.append(name)
             failures.append("%s: breaker open (%.0f s left)" % (name, left))
@@ -731,9 +712,18 @@ POLICY_FILE = "tawjih.policy.json"
 POLICY_KEYS = {"allow_code": (True, False),
                "allow_network": (True, False, "local"),
                "sandbox": (True, False),
-               "human_approval": ("always", "run", "never")}
+               "human_approval": ("always", "run", "never"),
+               # tawjih hw: binding processes to cores; firmware updates
+               "allow_hardware_control": (True, False),
+               "allow_firmware_update": (True, False),
+               # tawjih agent: what an agent may read, and its turns
+               "sandbox_isolation": ("none", "process", "strict"),
+               "max_agent_turns": tuple(range(1, 101))}
 POLICY_DEFAULT = {"allow_code": True, "allow_network": True,
-                  "sandbox": False, "human_approval": "never"}
+                  "sandbox": False, "human_approval": "never",
+                  "allow_hardware_control": False,
+                  "allow_firmware_update": False,
+                  "sandbox_isolation": "process", "max_agent_turns": 12}
 
 
 def load_policy(root):
@@ -748,7 +738,8 @@ def load_policy(root):
         except ValueError as e:
             die("%s is not readable JSON (%s)" % (POLICY_FILE, e))
         for k, v in data.items():
-            if k not in POLICY_KEYS or v not in POLICY_KEYS[k]:
+            if k not in POLICY_KEYS or v not in POLICY_KEYS[k] or (
+                    k == "max_agent_turns" and type(v) is not int):
                 die("%s: %s cannot be %r" % (POLICY_FILE, k, v))
             pol[k] = v
     return pol

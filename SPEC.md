@@ -231,6 +231,10 @@ command line does not.
 | `allow_network` | `true`, `"local"`, `false` | `false`: only `dry` and `manual` (and other non-network kinds); `"local"`: network providers only at `localhost`, `127.0.0.1` or `::1`, fallbacks included |
 | `sandbox` | `false`, `true` | `true`: code steps always run in the sandbox |
 | `human_approval` | `"never"`, `"run"`, `"always"` | the least `--human-approval` an MCP server may start with |
+| `allow_hardware_control` | `false`, `true` | `true`: `hw affinity --run` may bind a process to cores and NUMA nodes |
+| `allow_firmware_update` | `false`, `true` | `true`: `hw firmware update --run --yes` may update firmware through fwupd |
+| `sandbox_isolation` | `"process"`, `"strict"`, `"none"` | what an agent may read of files tagged private: `"strict"` nothing, `"process"` only with a provider on this computer, `"none"` as any file |
+| `max_agent_turns` | `12`, any whole number 1 to 100 | the most executor turns of an agent run; `--max-turns` can ask fewer, never more |
 
 An unknown key or value is an error. `policy set` changes keys and needs
 `--yes` for a looser value; `policy reset --yes` removes the file.
@@ -1001,6 +1005,101 @@ starts and is never written or shown. The host is `127.0.0.1` unless
 | `unit --all` | a unit for every server (those with `--gpus auto` left out) and `tawjih-servers.target`, which starts, restarts and stops them together, in `servers/units/` |
 | `tune NAME --set KEY=VALUE [--restart]` | change settings by name: a common one (`mem`, `tp`, `pp`, `context`, `kv_cache`, `served_name`) or the engine's own flag without dashes, in its spelling (`schedule-policy=lpm`; trtllm's with underscores); the engine's own name of a common setting changes that setting; `true` is the flag alone, `false` or empty removes it. Engines read these when they start: `--restart` restarts a running server. Ollama is tuned with `--env` |
 | `kill PID` / `kill --port-of PORT` | a process Tawjih did not start (one holding a port): shows its command line; stops it only with `--yes` (never process 1 or Tawjih itself), noted with `by` |
+
+## Hardware
+
+`tawjih hw ACTION` (`عتاد`) works under `hardware/`. Every action prints its
+plan; `--run` executes it.
+
+- `probe [--deep] [--save] [--json]`: the profile `tawjih.hardware.v1`. It
+  holds the processor's name, logical CPUs, instruction sets of interest
+  (from `/proc/cpuinfo` flags), caches, memory, NUMA nodes, GPUs and the
+  toolchains on PATH. `--deep` asks `numactl` and `hwloc`; `--save` writes
+  `hardware/profile.json`.
+- `affinity --cores LIST [--numa N] [--name NAME] -- COMMAND`: writes a
+  launcher to `hardware/affinity/NAME.sh` (or `.ps1`). It uses `hwloc-bind`,
+  else `numactl`, else `os.sched_setaffinity`, or ProcessorAffinity on
+  Windows. Cores outside 0..CPUs−1 are refused. `--run` needs the policy's
+  `allow_code` and `allow_hardware_control`.
+- `compile SOURCE|REF [--name] [--mca]`: compiles with `-O3 -march=native`
+  by default; a file's code side is written to a source file first.
+  `hardware/builds/NAME/build.json` records the commands, `node_or_label`
+  and the `NAME_mca.txt` report. `--run` submits the build as a job on a
+  runtime.
+- `mlir INPUT [--pipeline] [--target cpu|cuda|rocm|tpu] [--emit-llvm]`:
+  writes `mlir-opt` (and `mlir-translate`) commands and
+  `hardware/mlir/NAME/NAME_pjrt.json` with the target's PJRT environment.
+- `route REF [--apply --yes]`: a backend, compiler flags and core pinning
+  for the file, from its words and the profile. `--apply` adds the tag
+  `hw:BACKEND` and records it in `hardware/routes.json`.
+- `firmware list|check|update`: the `fwupdmgr` commands. `update --run`
+  needs the policy's `allow_firmware_update` and `--yes`, and is noted in
+  `history/servers-DATE.jsonl`.
+
+## Routing
+
+`tawjih route explain REF [--prefer local|cloud] [--json] [--apply --yes]`
+(`موجه`) estimates the file's work. Its tokens are counted from its title,
+human side, instructions and code, at four Latin characters or 4/3 of a
+non-Latin character a token. It is heavy at more than 6000 tokens or when
+tagged `complex` or `heavy`.
+
+A provider's tier is `local` for kinds that send nothing (`dry`,
+`manual`) or an address on this computer, else `cloud`. Providers are
+rejected, with the reason recorded, when:
+- the file is tagged `private`, `local-only` or `no-cloud` and the provider
+  is in the cloud;
+- the policy's `allow_network` is not `true` and the provider is in the
+  cloud;
+- the provider's breaker is open.
+
+The rest are ordered with the preferred tier first (light work: local;
+heavy: cloud), the default provider first within a tier. The first is
+selected. `--apply --yes` sets the file's `model:` to the provider's name;
+a run then calls that provider, with its own model.
+
+`route status` lists every provider's breaker: closed, open, or half-open
+when the cooldown has passed. `route trip NAME [--cooldown S]` opens a
+breaker, and `route reset [NAME]` closes them. Breakers live in
+`history/breakers.json`, shared with `provider set --breaker`. A model call
+skips a provider whose breaker is open, whether or not it sets
+`--breaker`.
+
+## Agents
+
+`tawjih agent run GOAL [--execute] [--max-turns N] [--no-verify]
+[--provider NAME] [--json]` (`وكيل`). Without `--execute` it records the
+run's plan (`planned`) and asks no model.
+
+With `--execute`, the agent works in three stages:
+1. **Planner.** It gets the goal and the files' numbers, ids and titles,
+   and answers with `{"summary", "target_nodes", "steps"}`.
+2. **Executor.** It works in turns, at most `min(--max-turns,
+   max_agent_turns)`. Each answer is `{"thought", "tool", "args"}`, and the
+   tools are:
+   - `list_nodes`;
+   - `read_node {ref}`;
+   - `search {text}`;
+   - `propose_stage {ref, instructions?, code?, human?, why?}`: staged in
+     `stage/ID.SIDE.json` as `edit --stage` does, after code is compiled to
+     check it;
+   - `finish {summary}`.
+3. **Verifier.** It gets the staged text and answers with `{"approved",
+   "issues", "notes"}`.
+
+Private files (tagged as for routing) are refused to `read_node`,
+`propose_stage` and `search`'s sides under `sandbox_isolation` `strict`.
+Under `process` they are refused when the provider is in the cloud.
+
+A run's status is one of:
+- `completed`: finished, and verified or not asked to be;
+- `needs_review`: the verifier did not approve;
+- `aborted_loop`: the same tool and arguments as the turn before;
+- `turn_limit`, `no_answer` or `no_plan`.
+
+The trace, with every turn and its observation, the staged files and `by`,
+is written to `history/agents/ID.json`. `agent list` and `agent show ID`
+read the traces.
 
 ## Clusters and fleets
 

@@ -454,6 +454,9 @@ tawjih dashboard --interval 5     # التحديث كل 5 ثوانٍ
 | `mcp [--allow-write] [--allow-run --backend B [--model M]] [--allow-code] [--human-approval always\|run\|never]` | خادم MCP لمساعدي الذكاء الاصطناعي على هذا المشروع (انظر [مساعدو الذكاء الاصطناعي](#مساعدو-الذكاء-الاصطناعي-خادم-mcp)) |
 | `provider list\|add\|set\|policy\|rm\|default\|fallback\|test\|breaker [NAME] ...` | مزوّدون مسمّون (`set` يعدّل مزوّداً موجوداً)، إعادات المحاولة، حدود المعدّل (`--rate`)، القواطع (`--breaker`) وسلاسل البدائل؛ انظر [مزوّدو الذكاء الاصطناعي](#مزوّدو-الذكاء-الاصطناعي) |
 | `health [--local] [--json]` | تقرير واحد: السياسة، كل مزوّد (مفتاح، جواب، قاطع)، كل خادم نماذج، وحدات GPU، القرص، المكتبات المثبّتة |
+| `hw probe\|affinity\|compile\|mlir\|route\|firmware` | عتاد هذا الجهاز لملفات المشروع، بخطة في `hardware/` أولاً (انظر «العتاد والتوجيه والوكلاء») |
+| `route explain\|status\|trip\|reset` | مزوّد الملف بحسب عمله وخصوصيته والسياسة والقواطع |
+| `agent run\|list\|show` | وكيل محدود يقترح تغييرات للمراجعة ولا يكتب ملفاً |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | خادم نماذج على Kubernetes (عبر kubectl) أو كخدمة systemd على أجهزتك (عبر ansible-playbook)؛ التغييرات تحتاج `--yes`؛ انظر [على عنقود أو على أجهزتك](#على-عنقود-أو-على-أجهزتك-k8s-و-ansible) |
 | `runtime list\|add\|rm\|default\|check\|jobs\|status\|logs\|cancel\|collect` | أين تعمل المهام الطويلة، ومهام المشروع؛ انظر [بيئات التنفيذ](#بيئات-التنفيذ-أين-تعمل-المهام) |
 | `arch create\|derive\|list\|show\|validate\|set\|diff\|components\|mutate\|export\|build\|rank` | معماريات النماذج اللغوية كملفات ثلاثية الوجوه؛ انظر [مختبر المعماريات](#مختبر-المعماريات) |
@@ -1077,6 +1080,65 @@ tawjih.py run solve --chaos slow=500ms@*              # كل استدعاء
 
 تسمّي قاعدة خطوة برقمها، معرّفها، عنوانها أو `step:N` (مكانها في التشغيل)، مزوّداً بـ `provider:NAME`، أو كل استدعاء بـ `*`. يأخذ `fail` حالة HTTP (503 افتراضياً، حتى تعمل إعادات محاولة المزوّد وبديله). يدرج سجل التشغيل واستخدام كل خطوة القواعد، فلا يُعدّ مثل هذا التشغيل حقيقياً أبداً، ولا يعيد `--resume` استعمال أجوبة محفوظة ما دامت قاعدة مُعطاة.
 
+## العتاد والتوجيه والوكلاء: `hw` و`route` و`agent`
+
+ثلاثة أوامر لا يفعل أيٌّ منها شيئاً وحده: `hw` يخطط قبل أن ينفّذ، و`route` يشرح قبل
+أن يطبّق، و`agent` يقترح تغييرات لا يطبّقها إلا إنسان.
+
+```
+tawjih.py hw probe --save                        # المعالج ومجموعات تعليماته وNUMA والبطاقات والأدوات
+tawjih.py hw affinity --cores 0-3 -- python3 job.py   # مشغّل مربوط بأنوية (خطة)
+tawjih.py hw compile 1.2 --name kern --mca       # كود الملف بـ Clang/GCC وLLVM-MCA (خطة)
+tawjih.py hw mlir model.mlir --target cpu --emit-llvm # خفض MLIR وإعداد PJRT
+tawjih.py hw route 1.2 --apply --yes             # مطابقة الملف لهذا العتاد، ووسمه hw:...
+tawjih.py hw firmware check                      # fwupd: التحديثات المتاحة (خطة)
+
+tawjih.py route explain 1.2                      # أي مزوّد، ولماذا لا الآخرون
+tawjih.py route explain 1.2 --apply --yes        # كتابته model: للملف
+tawjih.py route status                           # قاطع كل مزوّد
+tawjih.py route trip cloud    |  route reset
+
+tawjih.py agent run "أضف تحققاً إلى 1.2"          # خطة التشغيل وحدوده فقط
+tawjih.py agent run "أضف تحققاً إلى 1.2" --execute
+tawjih.py agent list   |  agent show ID
+tawjih.py stage --show                           # ما اقترحه الوكيل
+```
+
+- **`hw`** يكتب كل شيء في `hardware/` أولاً: `profile.json`، والمشغّلات في
+  `affinity/`، والبناء في `builds/` مع `build.json`، وMLIR في `mlir/` مع إعداد
+  PJRT، و`routes.json`. و`--run` ينفّذ ويحتاج `allow_code` في السياسة. وربط
+  عملية بأنوية يحتاج أيضاً `allow_hardware_control`، وتحديث البرامج الثابتة
+  `allow_firmware_update` و`--yes`: وكلاهما مغلق افتراضياً.
+  و`plugins/hw_orchestrator.py` هو الأداة نفسها برنامجاً مستقلاً.
+- **`route`** يقدّر عمل الملف: الرموز التي سيرسلها، والوسمين `complex` أو
+  `heavy`. ثم يُبقي كل مزوّد في `providers.json` أو يرفضه مع السبب:
+  - الملف الموسوم `private` أو `local-only` أو `no-cloud` لا يذهب إلا إلى
+    مزوّد على هذا الجهاز؛
+  - تُحترم `allow_network` في السياسة؛
+  - يُتجاوز المزوّد المفتوح قاطعه.
+
+  العمل الخفيف يفضّل مزوّداً على هذا الجهاز، والثقيل مزوّداً سحابياً (ويغيّر ذلك
+  `--prefer`). و`--apply` يكتب المزوّد المختار `model:` للملف، فتستعمله
+  التشغيلات. والقواطع هي قواطع `provider set --breaker` في
+  `history/breakers.json`، فيؤثّر `route trip` و`route reset` في التشغيلات
+  الحقيقية أيضاً.
+- **`agent`** يخطط، ثم يعمل في أدوار بخمس أدوات: `list_nodes` و`read_node`
+  و`search` و`propose_stage` و`finish`، ثم يفحص مدقّقٌ ما اقترحه. ولا يستطيع
+  كتابة ملف: `propose_stage` يضع التغيير في `stage/` كما يفعل `edit --stage`،
+  بعد التحقق من أن الكود يُقرأ، ويطبّقه إنسان بـ `stage --apply`. وتحدّه
+  السياسة:
+  - `max_agent_turns` (12 افتراضياً) يحدّ أدواره مهما طلب `--max-turns`؛
+  - `sandbox_isolation` يقرر ما يقرؤه من الملفات الخاصة: `strict` لا شيء،
+    و`process` فقط مع مزوّد على هذا الجهاز، و`none` كأي ملف.
+
+  والاستدعاء نفسه مرتين متتاليتين يوقفه (`aborted_loop`). ويُحفظ كل تشغيل في
+  `history/agents/` بكل دور وملاحظته ومن شغّله.
+
+شُغّل `hw probe` و`hw compile --mca --run` هنا بـ Clang 18 و`llvm-mca` الحقيقيين
+على معالج Intel Xeon (Sapphire Rapids) بنواتين. واختُبر الباقي ببدائل: مصرّف بديل،
+ومزوّدون في `providers.json` بلا خادم خلفهم، ووكيل تعطيه الاختبارات أجوبته. ولم
+تُستعمل بطاقة رسوميات ولا جهاز NUMA ولا تحديث برامج ثابتة ولا نموذج حقيقي.
+
 ## سياسة المشروع
 
 يحمل `tawjih.policy.json` حدوداً يضعها مشروع لنفسه. لا يمكنها إلا التضييق: ما تسمح به لا يزال يحتاج الخيارات المعتادة، لأن ملفاً في المشروع يمكن أن يُغيَّر بواسطة مساعد تم تضليله، ويجب ألا يستطيع تشغيل أي شيء.
@@ -1086,6 +1148,10 @@ tawjih.py policy set --allow-code false        # رفض --allow-code وتشغي�
 tawjih.py policy set --allow-network local     # مزوّدون على هذا الحاسوب فقط
 tawjih.py policy set --sandbox true            # الكود يعمل دائماً في العزل
 tawjih.py policy set --human-approval run      # الحد الأدنى الذي قد يستعمله خادم MCP
+tawjih.py policy set --allow-hardware-control true --yes   # hw affinity --run
+tawjih.py policy set --allow-firmware-update true --yes    # hw firmware update --run
+tawjih.py policy set --sandbox-isolation strict  # لا يقرأ الوكيل ملفاً خاصاً
+tawjih.py policy set --max-agent-turns 6       # ستة أدوار على الأكثر لكل وكيل
 tawjih.py policy show
 tawjih.py policy reset --yes
 ```

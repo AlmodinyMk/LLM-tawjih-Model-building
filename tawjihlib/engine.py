@@ -767,10 +767,12 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
         ps = settings(p, n)
         # --model > USING > the file's model: > the provider's > TAWJIH_MODEL
         using, step_backend = ps.get("using"), backend
+        if not using and n.model in named and not model_override:
+            using = n.model           # model: names a provider (route --apply)
         if using and using in named and not preview:
             step_backend = using
             step_model = model_override or named[using].get("model") or \
-                n.model or default_model
+                (n.model if n.model not in named else "") or default_model
             p["provider"] = using
         else:
             step_model = model_override or using or n.model or \
