@@ -507,7 +507,7 @@ arXiv) publish their source; look for it before using a PDF.
 in this folder at a glance (files, paths, the default provider, the
 policy) and the main commands as cards. `tawjih.py home TOPIC` explains one
 topic: start, files, paths, contracts, providers, safety, mcp, arch,
-agents, top, servers, langfuse, training.
+agents, hardware, top, servers, langfuse, training.
 Colours appear on terminals that show them (Windows Terminal, most Linux
 and macOS terminals); `NO_COLOR` turns them off. The screen is in English,
 because terminals do not lay out right-to-left text reliably.
@@ -648,7 +648,7 @@ too (English by default; `--arabic` is the same as `--lang ar`).
 | `mcp [--allow-write] [--allow-run --backend B [--model M]] [--allow-code] [--human-approval always\|run\|never]` | an MCP server for AI assistants on this project (see [AI assistants](#ai-assistants-the-mcp-server)) |
 | `provider list\|add\|set\|policy\|rm\|default\|fallback\|test\|breaker [NAME] ...` | named providers (`set` changes one that exists), retries, rate limits (`--rate`), breakers (`--breaker`) and fallback chains; see [AI providers](#ai-providers) |
 | `health [--local] [--json]` | one report: the policy, each provider (key, answer, breaker), each model server, the GPUs, the disk, the installed libraries |
-| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
+| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | other wordings of a file's instructions measured on cases, the winner staged for review; see [Optimizing a file's instructions](#optimizing-a-files-instructions-optimize) |
@@ -1739,6 +1739,10 @@ tawjih.py hw bios                                # the firmware read, and what e
 tawjih.py hw sensors                             # temperatures, power, fans; GPUs
 tawjih.py hw vram --params 8B --context 8192 --layers 32 --kv-heads 8 --head-dim 128
 tawjih.py hw vram 1.4 --precision int4           # an architecture file; which GPUs it fits on
+tawjih.py hw plan chat --arch 1.4 --strategy energy-efficient --save -- python3 serve.py
+tawjih.py hw bench gen --try "threads=4" --try "cores=0-7 numa=0" --repeat 5 --run -- python3 gen.py
+tawjih.py hw bench gen --approve gen-20261214-101500   # keep the winner's settings
+tawjih.py hw report inventory --format md -o hw.md   # also sensors, bench, plans, audit; csv, json
 
 tawjih.py route explain 1.2                      # which provider, and why the others not
 tawjih.py route explain 1.2 --apply --yes        # write it as the file's model:
@@ -1779,6 +1783,43 @@ tawjih.py stage --show                           # what the agent proposed
     which GPUs it fits on now, or over how many with `--tp`. It is an
     estimate: `--train` counts Adam's 16 bytes a parameter but not
     activations.
+- **GPUs of every maker.** NVIDIA GPUs are read through `nvidia-smi`. AMD
+  and Intel GPUs are read from the kernel (`/sys/class/drm`), with
+  `pci.ids` naming them when it is installed. amdgpu shows VRAM, use,
+  temperature and power; Intel's drivers often show no VRAM use, and such
+  a GPU is left out of plans. `probe`, `sensors`, `vram` and `plan` use
+  them all. `top` and `dashboard` still show NVIDIA only.
+- **`hw plan`** places a model on this machine: GPUs of one maker, the
+  NUMA node they sit on and its cores, and the variable that selects them
+  (`CUDA_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES` or `ZE_AFFINITY_MASK`).
+  Each choice comes with its reason.
+  - Strategies: `balanced` (the fewest GPUs with the most free memory),
+    `memory-priority` (one more GPU when under 10% would be left),
+    `gpu-priority`, `performance-priority` (the idlest GPUs, a power of
+    two), `energy-efficient` (those drawing least power), `cpu-priority`
+    and `manual` (`--gpus`, `--cores`).
+  - The processor is used when no GPU set holds the model and RAM does.
+  - `--preserve-cores` leaves cores to the system (1).
+  - `--save` keeps the plan in `hardware/plans/NAME.json`, with a launcher
+    for a command. `--run` starts the command that way; it needs
+    `allow_code`, and `allow_hardware_control` when it binds cores.
+- **`hw bench`** measures one command under candidate settings against
+  the baseline. Settings are `cores=`, `numa=`, `gpus=`, `threads=` and
+  any `VAR=value`.
+  - Runs go round-robin, so heat and other load fall on all candidates
+    alike. Each run records its time, peak memory (Linux), energy from
+    RAPL when it can be read, and the highest temperature after it.
+  - A candidate wins only when every run passed, there were at least
+    three, its median is at least 3% lower, its slow runs (p95) stay
+    under the baseline's median, and it did not run near a temperature
+    limit.
+  - The record goes to `hardware/bench/` as JSON and Markdown.
+  - `--approve RUN` writes the winner's settings to
+    `hardware/plans/NAME.json` and keeps the earlier ones as
+    `NAME.previous.json`. Nothing on the system itself changes: no
+    governor, no priority, no firmware.
+- **`hw report`** gives `inventory`, `sensors`, `bench`, `plans` or
+  `audit` (each `--run` and approval, by whom) as Markdown, CSV or JSON.
 - **`route`** estimates the file's work: the tokens it would send, and the
   tags `complex` or `heavy`. Then it keeps or rejects each provider in
   `providers.json`, with its reason:

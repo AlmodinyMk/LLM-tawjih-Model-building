@@ -342,7 +342,7 @@ python tawjih.py generate review --accept
 
 ## الشاشة الرئيسية
 
-يعرض `tawjih.py` وحده، أو `tawjih.py home`، شعار النبتة، والمشروع في هذا المجلد في لمحة (الملفات، المسارات، المزوّد الافتراضي، السياسة)، والأوامر الرئيسية كبطاقات. يشرح `tawjih.py home TOPIC` موضوعاً واحداً: start وfiles وpaths وcontracts وproviders وsafety وmcp وarch وagents وtop وservers وlangfuse وtraining. تظهر الألوان في الطرفيات التي تعرضها (Windows Terminal ومعظم طرفيات لينكس وماك)؛ ويوقفها `NO_COLOR`. الشاشة بالإنجليزية لأن الطرفيات لا تعرض النصوص من اليمين إلى اليسار بشكل موثوق.
+يعرض `tawjih.py` وحده، أو `tawjih.py home`، شعار النبتة، والمشروع في هذا المجلد في لمحة (الملفات، المسارات، المزوّد الافتراضي، السياسة)، والأوامر الرئيسية كبطاقات. يشرح `tawjih.py home TOPIC` موضوعاً واحداً: start وfiles وpaths وcontracts وproviders وsafety وmcp وarch وagents وhardware وtop وservers وlangfuse وtraining. تظهر الألوان في الطرفيات التي تعرضها (Windows Terminal ومعظم طرفيات لينكس وماك)؛ ويوقفها `NO_COLOR`. الشاشة بالإنجليزية لأن الطرفيات لا تعرض النصوص من اليمين إلى اليسار بشكل موثوق.
 
 [صورة الشاشة الرئيسية.](docs/screenshots.md#home-screen--الشاشة-الرئيسية)
 
@@ -433,7 +433,7 @@ tawjih dashboard --interval 5     # التحديث كل 5 ثوانٍ
 | `mcp [--allow-write] [--allow-run --backend B [--model M]] [--allow-code] [--human-approval always\|run\|never]` | خادم MCP لمساعدي الذكاء الاصطناعي على هذا المشروع (انظر [مساعدو الذكاء الاصطناعي](#مساعدو-الذكاء-الاصطناعي-خادم-mcp)) |
 | `provider list\|add\|set\|policy\|rm\|default\|fallback\|test\|breaker [NAME] ...` | مزوّدون مسمّون (`set` يعدّل مزوّداً موجوداً)، إعادات المحاولة، حدود المعدّل (`--rate`)، القواطع (`--breaker`) وسلاسل البدائل؛ انظر [مزوّدو الذكاء الاصطناعي](#مزوّدو-الذكاء-الاصطناعي) |
 | `health [--local] [--json]` | تقرير واحد: السياسة، كل مزوّد (مفتاح، جواب، قاطع)، كل خادم نماذج، وحدات GPU، القرص، المكتبات المثبّتة |
-| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram` | عتاد هذا الجهاز لملفات المشروع، بخطة في `hardware/` أولاً؛ والبرامج الثابتة والحساسات وذاكرة GPU التي يحتاجها نموذج، قراءةً فقط (انظر «العتاد والتوجيه والوكلاء») |
+| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | عتاد هذا الجهاز لملفات المشروع، بخطة في `hardware/` أولاً؛ والبرامج الثابتة والحساسات وذاكرة GPU التي يحتاجها نموذج، قراءةً فقط (انظر «العتاد والتوجيه والوكلاء») |
 | `route explain\|status\|trip\|reset` | مزوّد الملف بحسب عمله وخصوصيته والسياسة والقواطع |
 | `agent run\|list\|show` | وكيل محدود يقترح تغييرات للمراجعة ولا يكتب ملفاً |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | صيغ أخرى لتعليمات ملف تُقاس على حالات، والفائزة تُجهَّز للمراجعة؛ انظر [تحسين تعليمات ملف](#تحسين-تعليمات-ملف-optimize) |
@@ -1094,6 +1094,10 @@ tawjih.py hw bios                                # قراءة البرامج ا�
 tawjih.py hw sensors                             # الحرارة والطاقة والمراوح، والبطاقات
 tawjih.py hw vram --params 8B --context 8192 --layers 32 --kv-heads 8 --head-dim 128
 tawjih.py hw vram 1.4 --precision int4           # ملف معمارية، وعلى أي البطاقات يتسع
+tawjih.py hw plan chat --arch 1.4 --strategy energy-efficient --save -- python3 serve.py
+tawjih.py hw bench gen --try "threads=4" --try "cores=0-7 numa=0" --repeat 5 --run -- python3 gen.py
+tawjih.py hw bench gen --approve gen-20261214-101500   # حفظ إعدادات الفائز
+tawjih.py hw report inventory --format md -o hw.md   # وأيضاً sensors وbench وplans وaudit؛ csv وjson
 
 tawjih.py route explain 1.2                      # أي مزوّد، ولماذا لا الآخرون
 tawjih.py route explain 1.2 --apply --yes        # كتابته model: للملف
@@ -1131,6 +1135,39 @@ tawjih.py stage --show                           # ما اقترحه الوكي�
     ويطبع الافتراضات، ويقول على أي البطاقات يتسع الآن، أو على كم بطاقة مع
     `--tp`. إنه تقدير: `--train` يحسب 16 بايتاً لكل معامل لـAdam ولا يحسب
     activations.
+- **بطاقات كل الصانعين.** بطاقات NVIDIA تُقرأ عبر `nvidia-smi`. وبطاقات AMD
+  وIntel تُقرأ من النواة (`/sys/class/drm`)، ويسمّيها `pci.ids` إن كان مثبّتاً.
+  يعرض amdgpu الذاكرة والاستخدام والحرارة والطاقة؛ أما تعريفات Intel فكثيراً
+  ما لا تعرض استخدام الذاكرة، فتُترك تلك البطاقة خارج الخطط. ويستعملها كلها
+  `probe` و`sensors` و`vram` و`plan`. أما `top` و`dashboard` فما زالا يعرضان
+  NVIDIA فقط.
+- **`hw plan`** يضع نموذجاً على هذا الجهاز: بطاقات من صانع واحد، وعقدة NUMA
+  التي تقع عليها وأنويتها، والمتغير الذي يختارها (`CUDA_VISIBLE_DEVICES` أو
+  `HIP_VISIBLE_DEVICES` أو `ZE_AFFINITY_MASK`). ومع كل اختيار سببه.
+  - الاستراتيجيات: `balanced` (أقل عدد من البطاقات ذات الذاكرة الحرة الأكبر)،
+    و`memory-priority` (بطاقة إضافية إن بقي أقل من 10%)، و`gpu-priority`،
+    و`performance-priority` (أقل البطاقات انشغالاً، بعدد من قوى الاثنين)،
+    و`energy-efficient` (أقلها سحباً للطاقة)، و`cpu-priority`، و`manual`
+    (`--gpus` و`--cores`).
+  - يُستعمل المعالج إن لم تتسع له أي مجموعة بطاقات واتسعت له الذاكرة.
+  - و`--preserve-cores` يترك أنوية للنظام (1).
+  - و`--save` يحفظ الخطة في `hardware/plans/NAME.json` مع مشغّل لأمر.
+    و`--run` يبدأ الأمر كذلك؛ ويحتاج `allow_code`، و`allow_hardware_control`
+    إن ربط أنوية.
+- **`hw bench`** يقيس أمراً واحداً بإعدادات مرشّحة مقابل الأساس. الإعدادات
+  هي `cores=` و`numa=` و`gpus=` و`threads=` وأي `VAR=value`.
+  - تتناوب التشغيلات بين المرشحين، فتقع الحرارة والأحمال الأخرى على الجميع
+    بالتساوي. ويسجّل كل تشغيل زمنه، وذروة الذاكرة (لينكس)، والطاقة من RAPL
+    إن أمكنت قراءتها، وأعلى حرارة بعده.
+  - لا يفوز مرشح إلا إذا نجحت كل تشغيلاته، وكانت ثلاثة على الأقل، وكان وسيطه
+    أقل بـ3% على الأقل، وبقيت تشغيلاته البطيئة (p95) تحت وسيط الأساس، ولم
+    يعمل قرب حد حرارة.
+  - يُحفظ السجل في `hardware/bench/` بصيغتي JSON وMarkdown.
+  - و`--approve RUN` يكتب إعدادات الفائز في `hardware/plans/NAME.json`،
+    ويحتفظ بالسابقة في `NAME.previous.json`. ولا يتغير شيء في النظام نفسه:
+    لا governor ولا أولوية ولا برامج ثابتة.
+- **`hw report`** يعطي `inventory` أو `sensors` أو `bench` أو `plans` أو
+  `audit` (كل `--run` وكل اعتماد، ومن قام به) بصيغة Markdown أو CSV أو JSON.
 - **`route`** يقدّر عمل الملف: الرموز التي سيرسلها، والوسمين `complex` أو
   `heavy`. ثم يُبقي كل مزوّد في `providers.json` أو يرفضه مع السبب:
   - الملف الموسوم `private` أو `local-only` أو `no-cloud` لا يذهب إلا إلى

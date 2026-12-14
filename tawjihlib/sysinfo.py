@@ -426,7 +426,7 @@ def parse_gpu_sensors(text):
         p = [x.strip() for x in line.split(",")]
         if len(p) < 9:
             continue
-        rows.append({"index": int(p[0]), "name": p[1],
+        rows.append({"index": int(p[0]), "vendor": "nvidia", "name": p[1],
                      "temperature": _num(p[2]), "power": _num(p[3]),
                      "power_limit": _num(p[4]), "clock_sm": _num(p[5]),
                      "clock_sm_max": _num(p[6]), "fan": _num(p[7]),
@@ -446,6 +446,134 @@ def read_gpu_sensors(smi=None):
     return parse_gpu_sensors(r.stdout) if r.returncode == 0 else None
 
 
+VENDORS = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel"}
+VISIBLE_ENV = {"nvidia": "CUDA_VISIBLE_DEVICES", "amd": "HIP_VISIBLE_DEVICES",
+               "intel": "ZE_AFFINITY_MASK"}
+PCI_IDS = ("/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids",
+           "/usr/share/pci.ids")
+
+
+def pci_name(vendor, device, files=PCI_IDS):
+    """The device's name from pci.ids, when the system has the list."""
+    v, d = vendor.lower().replace("0x", ""), device.lower().replace("0x", "")
+    for f in files:
+        try:
+            with open(f, encoding="utf-8", errors="replace") as h:
+                inside = False
+                for line in h:
+                    if not line.startswith("\t"):
+                        inside = line[:4].lower() == v
+                    elif inside and not line.startswith("\t\t") and \
+                            line[1:5].lower() == d:
+                        return line[5:].strip()
+        except OSError:
+            continue
+    return None
+
+
+def _int_file(path):
+    v = _text(path)
+    return int(v) if v and v.lstrip("-").isdigit() else None
+
+
+def read_drm_gpus(drm_dir="/sys/class/drm", pci_files=PCI_IDS):
+    """AMD and Intel GPUs from the kernel's DRM devices (amdgpu, i915, xe),
+    in PCI order; NVIDIA's are left to nvidia-smi. VRAM and use are read
+    where the driver shows them (amdgpu does; Intel's often do not)."""
+    out = []
+    base = Path(drm_dir)
+    cards = [c for c in base.glob("card[0-9]*") if re.fullmatch(
+        r"card\d+", c.name)] if base.is_dir() else []
+    found = []
+    for c in cards:
+        dev = c / "device"
+        vendor = (_text(dev / "vendor") or "").lower()
+        kind = VENDORS.get(vendor)
+        if kind not in ("amd", "intel"):
+            continue
+        pci = os.path.basename(os.path.realpath(dev))
+        found.append((kind, pci, c, dev, vendor))
+    for kind in ("amd", "intel"):
+        mine = sorted((f for f in found if f[0] == kind), key=lambda f: f[1])
+        for k, (_, pci, c, dev, vendor) in enumerate(mine):
+            device = _text(dev / "device") or ""
+            total = _int_file(dev / "mem_info_vram_total")
+            used = _int_file(dev / "mem_info_vram_used")
+            temp = power = None
+            for h in sorted((dev / "hwmon").glob("hwmon*")) if (
+                    dev / "hwmon").is_dir() else []:
+                t_ = _int_file(h / "temp1_input")
+                p_ = _int_file(h / "power1_average") or \
+                    _int_file(h / "power1_input")
+                temp = t_ / 1000.0 if t_ is not None else temp
+                power = round(p_ / 1e6, 2) if p_ is not None else power
+            numa = _int_file(dev / "numa_node")
+            out.append({
+                "index": k, "vendor": kind, "card": c.name, "pci": pci,
+                "name": pci_name(vendor, device, pci_files) or
+                "%s GPU %s" % (kind.upper() if kind == "amd" else "Intel",
+                               device),
+                "total": total, "used": used,
+                "free": total - used if total is not None and used is not None
+                else None,
+                "busy": _int_file(dev / "gpu_busy_percent"),
+                "temperature": temp, "power": power, "power_limit": None,
+                "numa_node": numa if numa is not None and numa >= 0 else None,
+                "source": "%s sysfs" % ("amdgpu" if kind == "amd" else "drm"),
+                "env": VISIBLE_ENV[kind]})
+    return out
+
+
+NVIDIA_QUERY = ("--query-gpu=index,name,memory.total,memory.used,memory.free,"
+                "utilization.gpu,temperature.gpu,power.draw,power.limit,"
+                "pci.bus_id")
+
+
+def parse_nvidia(text):
+    rows = []
+    for line in (text or "").strip().splitlines():
+        p = [x.strip() for x in line.split(",")]
+        if len(p) < 10:
+            continue
+        mib = 2 ** 20
+        tot, used, free = (_num(p[2]), _num(p[3]), _num(p[4]))
+        rows.append({"index": int(p[0]), "vendor": "nvidia", "name": p[1],
+                     "pci": p[9].lower()[-12:] if p[9] else None,
+                     "total": int(tot * mib) if tot is not None else None,
+                     "used": int(used * mib) if used is not None else None,
+                     "free": int(free * mib) if free is not None else None,
+                     "busy": _num(p[5]), "temperature": _num(p[6]),
+                     "power": _num(p[7]), "power_limit": _num(p[8]),
+                     "numa_node": None, "source": "nvidia-smi",
+                     "env": VISIBLE_ENV["nvidia"]})
+    return rows
+
+
+def read_gpus(smi=None, drm_dir="/sys/class/drm", pci_bus="/sys/bus/pci"):
+    """Every GPU this machine shows, whatever its maker: NVIDIA through
+    nvidia-smi, AMD and Intel through the kernel."""
+    gpus = []
+    smi = smi or shutil.which("nvidia-smi")
+    if smi:
+        try:
+            r = subprocess.run([smi, NVIDIA_QUERY,
+                                "--format=csv,noheader,nounits"],
+                               capture_output=True, text=True, timeout=5)
+            if r.returncode == 0:
+                gpus += parse_nvidia(r.stdout)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        for g in gpus:
+            if g["pci"]:
+                g["numa_node"] = _int_file(Path(pci_bus) / "devices" /
+                                           g["pci"] / "numa_node")
+                if g["numa_node"] is not None and g["numa_node"] < 0:
+                    g["numa_node"] = None
+    if os.name != "nt":
+        gpus += read_drm_gpus(drm_dir)
+    return gpus
+
+
 def read_sensors():
     notes = []
     sensors = read_hwmon() + read_rapl() if os.name != "nt" else []
@@ -459,8 +587,16 @@ def read_sensors():
     gpus = read_gpu_sensors()
     if gpus is None:
         notes.append("no NVIDIA GPU readings (nvidia-smi is not here or did "
-                     "not answer); AMD and Intel GPUs are not read yet")
-    return {"sensors": sensors, "gpus": gpus or [], "notes": notes}
+                     "not answer)")
+    gpus = list(gpus or [])
+    if os.name != "nt":
+        for g in read_drm_gpus():
+            gpus.append({"index": g["index"], "vendor": g["vendor"],
+                         "name": g["name"], "temperature": g["temperature"],
+                         "power": g["power"], "power_limit": None,
+                         "clock_sm": None, "clock_sm_max": None, "fan": None,
+                         "utilization": g["busy"]})
+    return {"sensors": sensors, "gpus": gpus, "notes": notes}
 
 
 def judge_sensors(reading):
@@ -573,6 +709,8 @@ __all__ = [
     "CHASSIS", "DMI_FIELDS", "EFI_GLOBAL", "PRECISION_BYTES",
     "estimate_vram", "gib", "explain_firmware", "fit_gpus", "judge_sensors",
     "parse_count", "parse_gpu_sensors", "parse_load_option",
+    "NVIDIA_QUERY", "VENDORS", "VISIBLE_ENV", "parse_nvidia", "pci_name",
+    "read_drm_gpus", "read_gpus",
     "read_firmware", "read_firmware_linux", "read_firmware_windows",
     "read_gpu_sensors", "read_hwmon", "read_rapl", "read_sensors",
     "virtual_platform",

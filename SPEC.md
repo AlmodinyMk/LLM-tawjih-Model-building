@@ -1081,6 +1081,75 @@ plan; `--run` executes it.
     layers, the KV heads, the head size and the context.
   - `fit`: the GPUs with enough free memory alone, and the smallest k for
     which the k GPUs with the most free memory each hold total/k + 512 MiB.
+- **GPUs.** NVIDIA GPUs come from `nvidia-smi --query-gpu=index,name,
+  memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu,
+  power.draw,power.limit,pci.bus_id`, with the NUMA node from
+  `/sys/bus/pci/devices/ADDR/numa_node`. AMD (`0x1002`) and Intel (`0x8086`)
+  GPUs come from `/sys/class/drm/cardN/device`:
+  - `mem_info_vram_total` and `mem_info_vram_used`, `gpu_busy_percent` and
+    `numa_node`;
+  - `hwmon*/temp1_input` and `power1_average`;
+  - a name from `pci.ids` when installed.
+
+  They are indexed per maker in PCI order, which is the order ROCm and
+  Level Zero usually number them. The variable that selects them is
+  `CUDA_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES` or `ZE_AFFINITY_MASK`.
+- `plan NAME (--params N | --arch REF) [model options] [--strategy S]
+  [--preserve-cores N] [--gpus LIST --cores LIST] [--save] [--run]
+  [--json] [-- COMMAND]`: `tawjih.plan.v1`. It uses the GPUs whose free
+  memory is known, per maker, never mixing makers.
+  - Order of the GPUs, by strategy:
+    - `balanced` and `memory-priority`: free memory, descending;
+    - `gpu-priority` and `performance-priority`: use, then free memory;
+    - `energy-efficient`: power drawn, then free memory.
+  - The set is the smallest prefix whose GPUs each hold total/k + 512 MiB
+    (`vram`'s estimate), and the maker with the smallest such set wins.
+    `performance-priority` takes only k that are powers of two.
+    `memory-priority` adds one GPU when under 10% of the first GPU's free
+    memory would be left. `cpu-priority` takes no GPU.
+  - With no set, the plan is on the processor when RAM available holds the
+    total (for every strategy but `gpu-priority` and
+    `performance-priority`); else it is not feasible.
+  - NUMA node: the one all chosen GPUs report, else the first node when
+    there are several. Cores: that node's CPUs (or all of them), less the
+    lowest `--preserve-cores`. `OMP_NUM_THREADS` is the number of cores.
+  - `--save` writes `hardware/plans/NAME.json`. An earlier one becomes
+    `NAME.previous.json`. With a command, `NAME.sh` or `NAME.ps1` exports
+    the variables and binds the cores.
+  - `--run` needs `allow_code`, and `allow_hardware_control` when fewer
+    cores than the machine's are bound. It is noted in history.
+- `bench NAME [--try SPEC ...] [--repeat N] [--warmup N] [--timeout S]
+  [--run] [--json] -- COMMAND`; `bench NAME --approve RUN [--candidate
+  LABEL]`.
+  - SPEC is `KEY=VALUE` words: `cores=`, `numa=`, `gpus=` (the maker's
+    selecting variable), `threads=` (`OMP_NUM_THREADS` and
+    `MKL_NUM_THREADS`), `label=`, or an upper-case variable name.
+  - The baseline runs the command as it is. Warm-ups run first and are not
+    counted; then each repetition runs every candidate once, in order.
+  - A run records its seconds, exit code, `ru_maxrss` from `wait4`
+    (POSIX), RAPL joules (when `energy_uj` is readable) and the highest
+    hwmon temperature after it.
+  - Summary: median, p95, mean, stdev, min and max of the passing runs,
+    failures, the highest temperature, the median joules and the peak
+    memory.
+  - A candidate holds when it had no failures, `--repeat` ≥ 3, speedup
+    (baseline median / its median) ≥ 1.03, its p95 < the baseline's
+    median, and no run came within 5 °C of the lowest hwmon limit. The
+    winner is the holding candidate with the largest speedup.
+  - Records: `hardware/bench/NAME-STAMP.json` (`tawjih.bench.v1`) and
+    `.md`. `--run` needs `allow_code`, and `allow_hardware_control` with
+    `cores=` or `numa=`.
+  - `--approve` writes the candidate's variables, cores and node to
+    `hardware/plans/NAME.json` (an earlier one becomes
+    `NAME.previous.json`), marks the run `approved` and notes it. It never
+    changes a system setting.
+- `report inventory|sensors|bench|plans|audit [--format md|csv|json]
+  [-o FILE] [--run-id RUN]`:
+  - `audit`: the `hw ...` entries of `history/servers-*.jsonl`;
+  - `bench`: the latest run unless `--run-id` names one.
+
+  CSV columns are the union of the rows' keys. Lists and objects are
+  written as text.
 
 ## Routing
 
