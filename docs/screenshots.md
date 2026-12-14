@@ -22,7 +22,7 @@ this folder at a glance and the main commands as cards.
 
 </div>
 
-![The home screen: the sprout logo, the project at a glance and the commands as cards](images/home-screen-0.18.png)
+![The home screen: the sprout logo, the project at a glance and the commands as cards](images/home-screen-0.20.png)
 
 ## Running a path — تشغيل مسار
 

@@ -506,7 +506,8 @@ arXiv) publish their source; look for it before using a PDF.
 `tawjih.py` alone, or `tawjih.py home`, shows the sprout logo, the project
 in this folder at a glance (files, paths, the default provider, the
 policy) and the main commands as cards. `tawjih.py home TOPIC` explains one
-topic: start, files, paths, contracts, providers, safety, mcp, training.
+topic: start, files, paths, contracts, providers, safety, mcp, arch,
+agents, top, servers, langfuse, training.
 Colours appear on terminals that show them (Windows Terminal, most Linux
 and macOS terminals); `NO_COLOR` turns them off. The screen is in English,
 because terminals do not lay out right-to-left text reliably.
