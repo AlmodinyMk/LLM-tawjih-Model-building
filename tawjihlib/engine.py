@@ -1278,8 +1278,8 @@ def read_control(f):
 def _drop(f):
     try:
         Path(f).unlink()
-    except OSError:
-        pass
+    except OSError:     # already gone, or never written: nothing to remove
+        return
 
 
 def _stopped(store, name, record, how, log, logfile, statefile, save_state,

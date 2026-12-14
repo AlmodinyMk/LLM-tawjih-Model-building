@@ -541,6 +541,7 @@ def _run_from_args(st, a, flow):
     text = a.input
     if a.input_file:
         text = Path(a.input_file).read_text(encoding="utf-8-sig")
+    earlier = None
     if getattr(a, "input_from", None):
         if a.input or a.input_file:
             die("--input-from takes the input of an earlier run; give it or "
@@ -565,7 +566,7 @@ def _run_from_args(st, a, flow):
               "kept answers" % (st.number(first), ", ".join(
                   st.number(x) for x in after)), file=sys.stderr)
     carry, carry_from = {}, ""
-    if getattr(a, "input_from", None) and a.resume:
+    if earlier is not None and a.resume:
         carry = carried_outputs(st, flow, earlier, redo)
         carry_from = earlier.get("run") or earlier["_id"]
         if not carry:

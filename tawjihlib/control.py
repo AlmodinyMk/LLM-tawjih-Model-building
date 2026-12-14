@@ -26,6 +26,7 @@ SPDX-License-Identifier: CC-BY-NC-SA-4.0
 
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -171,8 +172,8 @@ def cmd_ctl(a):
         if got == "ended":
             try:
                 got = find_run_record(st, rid).get("status") or got
-            except SystemExit:
-                pass
+            except SystemExit:      # no record yet: "ended" says enough
+                got = "ended"
         print("now: %s" % (got or "no change yet (still in a step?)"))
     return 0
 
@@ -217,7 +218,9 @@ def _not_running(a, st):
                      encoding="utf-8")
         print("%s: cancelled; it will not be resumed" % rid)
         return 0
-    die("run %s is not running (it is %s)" % (rid, state))
+    print("error: run %s is not running (it is %s)" % (rid, state),
+          file=sys.stderr)
+    return 1
 
 
 # ----------------------------------------------------------------------- ps

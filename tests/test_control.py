@@ -29,13 +29,13 @@ class Runs(Base):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def live(self, timeout=10):
-        t0 = time.time()
-        while time.time() - t0 < timeout:
+        t0, runs = time.time(), []
+        while not runs and time.time() - t0 < timeout:
             runs = [r for r in tawjih.live_runs(self.root) if r[2]]
-            if runs:
-                return runs[0]
-            time.sleep(0.05)
-        self.fail("the run did not start")
+            if not runs:
+                time.sleep(0.05)
+        self.assertTrue(runs, "the run did not start")
+        return runs[0]
 
     def record(self, rid):
         st = self.store()
