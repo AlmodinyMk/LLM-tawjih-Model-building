@@ -1101,6 +1101,65 @@ The trace, with every turn and its observation, the staged files and `by`,
 is written to `history/agents/ID.json`. `agent list` and `agent show ID`
 read the traces.
 
+## Optimizing instructions
+
+`tawjih optimize run REF --cases FILE [--execute] [--propose N]
+[--candidate-file FILE ...] [--holdout F] [--seed S] [--provider NAME]
+[--opt-model M] [--judge MODEL [--judge-backend NAME]] [--max-calls N]
+[--json]` (`تحسين`); `optimize list`; `optimize show RUN [--json]`;
+`optimize approve RUN [--candidate ID]` (`اعتمد`); `optimize reject RUN`
+(`ارفض`).
+
+- **Cases.** The format of `eval`'s cases. Names must differ.
+- **Split.** Cases are ordered by `sha256(seed + JSON of the case)`, and the
+  first `round(n × holdout)` of them, at least 1 and at most `n - 2`, are
+  held out. `holdout` is between 0 and 0.5, and 0.3 by default. Under four
+  cases, or with `--holdout 0`, nothing is held out, and the record has a
+  note saying so.
+- **Candidates.** `baseline` is the instructions as they are. The others:
+  - `constraints`: the baseline plus a section asking for the answer alone,
+    in Arabic when the instructions have more Arabic than Latin letters,
+    else in English;
+  - `examples`: the baseline plus up to three train cases, not those with
+    match `judge`, and only when some cases are held out;
+  - `model-K`: the provider's answer to a request showing the baseline and
+    up to six failed train cases, and the earlier proposals;
+  - `file:NAME`: a file's text.
+
+  Empty candidates and candidates identical to another are skipped, with a
+  note.
+- **Measurement.** Each case's prompt is the run-time prompt of the file
+  (`build_prompt`), with these instructions and the case's input. It is
+  sent through `call_model`. A provider error counts as a failed case. The
+  code side is not run.
+- **Recommendation.** A candidate qualifies when it passes more train cases
+  than the baseline and no fewer held-out ones. Among those that qualify,
+  the most held-out passes wins, then the most train passes, then the fewest
+  tokens.
+- **Limits.** Before anything is asked, the planned calls are counted:
+  `(candidates + 1) × (cases + judged cases) + N`. A run over `--max-calls`
+  (200 by default) is refused. A file whose tags include a private tag (as
+  for routing) is refused under `sandbox_isolation` `strict`, and with a
+  cloud provider under `process`.
+- **Record.** `history/optimize/RUN.json` has the schema
+  `tawjih.optimize.v1`. It holds:
+  - `by`, the file, the provider and the cases file with its sha256;
+  - the split;
+  - the baseline's sha256;
+  - every candidate's text, diff, train and holdout tallies, tokens, p95
+    seconds, and its result on every case;
+  - `recommended` and the notes;
+  - `status`, which is `planned` (not written), `pending`, `staged` or
+    `rejected`, and `decision` with `by` and `at`.
+
+  `history/optimize/log.md` gets a table for each run and a line for each
+  decision.
+- **Approval.** It needs a `pending` run, and a candidate (the recommended
+  one unless `--candidate` names another, never `baseline`). The file must
+  exist, must not be locked, and its instructions' sha256 must equal the
+  run's baseline. Then `stage_change(..., "instructions", text, why)`
+  writes `stage/ID.instructions.json`, and `stage --apply` writes the file.
+
 ## Clusters and fleets
 
 `tawjih k8s ACTION [NAME]` (`عنقود`) and `tawjih ansible ACTION NAME`

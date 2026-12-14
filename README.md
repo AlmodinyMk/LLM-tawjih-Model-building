@@ -49,12 +49,11 @@ Anthropic provider. Python, standard library only; Linux and Windows.
   the project, propose changes and run paths, with a person approving every
   write and run; a long run can be durable, so it survives a disconnect and
   is never started twice.
-- **Human-gated instruction optimization (`tawjihlib.optimize`).** Evaluate
-  candidate machine-side edits across train and holdout splits with
-  deterministic metrics and unified diffs, write JSON and Markdown reports,
-  inspect them in a CLI summary or an offline Linux viewer (`GTK` with
-  automatic `Tkinter` fallback), and apply changes to `machine.md` only
-  after explicit human approval (`APPROVE` or `اعتماد`).
+- **Better instructions, measured.** `tawjih optimize` tries other
+  wordings of a file's instructions (its own, a model's rewrites, yours) on
+  cases with known answers, chooses on some cases and checks on others it
+  held out, and stages the winner for you to review: it never writes the
+  file itself.
 
 **Who it is for:** engineers and researchers who direct a model through
 reviewed text, keep their knowledge organised, and need to check where a
@@ -189,7 +188,7 @@ settings, its results and who ran it.
 | 6. Training | `train`: 17 PEFT methods, SFT and DPO, QLoRA; pretraining from scratch through `script` | the data checked before training, `--train-arg` strict, an evaluation file during training | `eval` on the path, `eval --repeat` (pass rate), `compare` and `report` between two models or two versions |
 | 7. KV cache | `--kv-cache fp8`, `int8`, `q8_0` ...; prefix caching through `--pass` | `server status`, the log | `arch show` (its size per token); `server bench` with and without `--vary`, to measure the cache |
 | 8. Inference engine | `server add`, `tune`, `prepare` (AWQ, TensorRT) for ten engines; MLIR lowering and PJRT targets via `hw_orchestrator.py mlir` and `route` | `status`, `metrics`, `logs`, `top` | `server bench --from-file` (your real file as the prompt), a record kept for each measure |
-| 9. Agent harness | paths in Arabic and English, size conditions, a provider per step, `batch` | `check`, contracts, retries, approval | `eval` of the path against `eval --direct` of the model alone, plus `tawjihlib.optimize` candidate evaluation behind a human approval gate (`APPROVE` / `اعتماد`) |
+| 9. Agent harness | paths in Arabic and English, size conditions, a provider per step, `batch` | `check`, contracts, retries, approval | `eval` of the path against `eval --direct` of the model alone, and `optimize`: other wordings of a file's instructions measured on held-out cases and staged for review |
 
 **The AI assistant's part.**
 
@@ -240,7 +239,7 @@ options pass as they are (`--train-arg`, `--model-arg`, `--pass`, `--option`).
 | | AWQ through LMDeploy, `trtllm-build` (`server prepare`); systemd and Docker (`server unit`) | ● |
 | | every engine argument (`--pass`); any other engine (`--engine custom`) | ◐ |
 | | MLIR (`mlir-opt`) & PJRT target routing (`plugins/hw_orchestrator.py mlir`, `route`) | ○ |
-| 9. Agent harness | Tawjih itself: paths, contracts, approval, records, `batch`, and candidate optimization (`tawjihlib.optimize`) | ● |
+| 9. Agent harness | Tawjih itself: paths, contracts, approval, records, `batch`, and `optimize` | ● |
 | | providers: Ollama, OpenAI and any compatible server, Anthropic, Google Gemini | ● |
 | | MCP clients (Claude Desktop and others); Langfuse and OpenTelemetry (`--trace`); BM25 and embeddings (`search`) | ● |
 
@@ -675,6 +674,7 @@ this computer has none.
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware` | this computer's hardware for the project's files, planned under `hardware/` first; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
+| `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | other wordings of a file's instructions measured on cases, the winner staged for review; see [Optimizing a file's instructions](#optimizing-a-files-instructions-optimize) |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | a model server on Kubernetes (through kubectl) or as a systemd service on your machines (through ansible-playbook); changes need `--yes`; see [On a cluster or on your own machines](#on-a-cluster-or-on-your-own-machines-k8s-and-ansible) |
 | `runtime list\|add\|rm\|default\|check\|jobs\|status\|logs\|cancel\|collect` | where long jobs run, and the project's jobs; see [Runtimes](#runtimes-where-jobs-run) |
 | `arch create\|derive\|list\|show\|validate\|set\|diff\|components\|mutate\|export\|build\|rank` | language-model architectures as three-faced files; see [The architecture lab](#the-architecture-lab) |
@@ -828,30 +828,63 @@ model asked directly on cases that matter to you, the work of building it
 did not pay. A handful of cases decides nothing, and a judge model has its
 own biases.
 
-### Human-gated candidate optimization: `tawjihlib.optimize`
+## Optimizing a file's instructions: `optimize`
 
-The `tawjihlib/optimize.py` module adds a standard-library engine for
-evaluating and optimizing candidate machine-side edits before touching any
-file on disk:
+`eval` tells you how well a path does. `optimize` tries other wordings of
+one file's instructions on cases with known answers, and tells you whether
+one of them does better, by how much and on which cases.
 
-- **Never mutates `machine.md` silently.** Candidate versions are evaluated
-  in memory across deterministic train and holdout splits (`split_dataset`)
-  and scored with exact, substring, regex, and JSON-key matchers
-  (`score_output`), complete with bootstrap confidence intervals and unified
-  diffs (`unified_diff`).
-- **Structured reporting.** Writes JSON (`write_json_report`) and Markdown
-  (`write_markdown_report`) artifacts alongside compact terminal summaries
-  (`render_cli_summary`).
-- **Offline local Linux viewer.** `launch_offline_viewer` detects the local
-  GUI toolkit on Linux (`GTK` 3 loaded dynamically via `importlib` when a
-  display is present, falling back automatically to `Tkinter`, and refusing
-  non-Linux platforms clearly) with zero network ports or browser
-  dependencies.
-- **Explicit human approval gate.** Applying the winning candidate to
-  `machine.md` (`apply_candidate_with_approval` /
-  `run_optimization_campaign`) requires an explicit approval token
-  (`APPROVE` or `اعتماد`), rejecting (`REJECT` or `رفض`) or any other
-  input without touching the file.
+```
+tawjih.py optimize run 1.2 --cases cases.jsonl              # the plan: candidates, model calls
+tawjih.py optimize run 1.2 --cases cases.jsonl --execute    # measure them
+tawjih.py optimize run 1.2 --cases cases.jsonl --execute --propose 3 \
+    --candidate-file mine.md --provider local
+tawjih.py optimize show opt-20261214-090000-a1b2c3          # the table and the diff
+tawjih.py optimize approve opt-20261214-090000-a1b2c3       # stage it (or: اعتمد)
+tawjih.py stage --show 1.2  |  stage --apply 1.2             # you apply it
+tawjih.py optimize reject opt-20261214-090000-a1b2c3        # or: ارفض
+tawjih.py optimize list
+```
+
+The cases are in `eval`'s format: one JSON object a line, with `input`,
+`expect` and `match` (`contains`, `not-contains`, `equals`, `regex`,
+`json`, or `judge` with `--judge MODEL`).
+
+- **Held-out cases.** The cases are split once, by a fixed hash (`--seed`
+  changes it), into those the candidates are chosen on and those that check
+  the choice (`--holdout`, 0.3 by default). A candidate is recommended only
+  when it passes more of the first and no fewer of the second than the
+  instructions you have now. With fewer than four cases nothing is held out,
+  and the run says that its result was measured on the cases it chose on.
+- **Candidates.** `constraints`: your instructions with a short section
+  asking for the answer alone, in their language (Arabic or English).
+  `examples`: with up to three of the first cases as examples, only when
+  there are held-out cases. `model-1` ... (`--propose N`, 2 by default):
+  rewrites a model writes after seeing the cases your instructions failed;
+  it is never shown a held-out case. `file:NAME`: wordings you wrote
+  (`--candidate-file`, repeatable).
+- **The real provider.** Every case goes through `call_model`, as in a
+  path: the policy, redaction, fallbacks and breakers apply. Without
+  `--execute` nothing is asked; `--max-calls` (200) stops a run that would
+  ask more before it starts. A file tagged private is refused under
+  `sandbox_isolation` `strict`, and with a cloud provider under `process`.
+- **Nothing is written.** `approve` stages the chosen wording as
+  `edit --stage` does; it refuses a locked file and one whose instructions
+  changed since the run. Each run is kept in `history/optimize/RUN.json`
+  (every candidate's text, diff and result on every case, who ran it and
+  who decided) and summed up in `history/optimize/log.md`.
+
+What it does not do: it does not run the file's code side (a file with
+code is measured on its instructions alone, and the record says so), and
+a handful of cases decides nothing, here as in `eval`.
+
+`tawjihlib.optimize` is the engine underneath for use from Python:
+`run_optimization` measures candidates with a function you give it,
+`save_run_artifacts` writes the JSON and Markdown records, and
+`launch_offline_viewer` shows a run in a Linux window (GTK, else Tkinter).
+Its `apply_approval_decision` writes the file it is given directly when
+told `APPROVE`, `اعتمد` or `موافق`; `tawjih optimize` does not use it, and
+stages instead.
 
 ## Management statements: `do`
 
@@ -1872,7 +1905,8 @@ Linux viewer, and human approval gate), `core` (file model, store, path
 language), `providers`, `tracing`, `engine` (code and path execution),
 `commands`, `library`, `manage`, `outputs`, `evaluate`, `governance`,
 `runtimes`, `arch`, `script`, `mcpserver`, `home`, `serving`, `monitor`
-(`top`), `dashboard`, `health` and `cli`. Each module imports only from
+(`top`), `dashboard`, `health`, `hardware` (`hw`), `router` (`route`),
+`agents` (`agent`), `optimizer` (`optimize`) and `cli`. Each module imports only from
 the ones before it, and everything is reachable as `tawjih.NAME`. Keep the
 two together when you copy the program. In the repository, `tests/` holds
 the tests and `fuzz/` the fuzz targets.
@@ -1972,11 +2006,11 @@ the tests; no real cluster or fleet); since 0.19 the standalone hardware and
 compiler orchestrator (`plugins/hw_orchestrator.py`: `probe`, `affinity`,
 `compile` with `llvm-mca`, `mlir` with PJRT target configuration, and
 `route`), verified cross-platform in `tests/test_hw_orchestrator.py`; since
-0.20 the human-gated instruction evaluation and optimization module
-(`tawjihlib/optimize.py`, verified in `tests/test_optimize.py` across
-deterministic dataset splitting, candidate scoring, JSON/Markdown/CLI
-reporting, Linux offline viewer backend selection GTK/Tkinter, and
-approval/rejection gates for file modification); since 0.17 provider options and Ollama's `num_ctx`, the Gemini
+0.20 `optimize` (in `tests/test_optimizer.py`, against a stand-in model
+and a stand-in provider: the split, the candidates, that the proposer never
+sees a held-out case, the recommendation, approval that stages and the
+refusals) and the engine `tawjihlib/optimize.py` underneath (in
+`tests/test_optimize.py`, with the GTK and Tkinter bindings mocked); since 0.17 provider options and Ollama's `num_ctx`, the Gemini
 backend, `--train-arg`, `--model-arg`, `--gpus` and `script`, size
 conditions, a provider per step, `batch`, and `tawjih server` (with a
 stand-in server and stand-ins for `nvidia-smi` and `lmdeploy`); since 0.16 durable MCP runs (a client killed mid-run and a fresh one

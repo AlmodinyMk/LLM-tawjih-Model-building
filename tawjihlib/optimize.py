@@ -676,11 +676,11 @@ def render_cli_report(
 
     out.append(sub_sep)
     if run.recommended_candidate_id:
-        out.append(f"Approve: tawjih approve {run.run_id} --candidate {run.recommended_candidate_id}")
-        out.append(f"Reject : tawjih reject {run.run_id}")
+        out.append(f"Approve: apply_approval_decision(<run JSON>, \"APPROVE\", candidate_id=\"{run.recommended_candidate_id}\")")
+        out.append("Reject : apply_approval_decision(<run JSON>, \"REJECT\")")
     else:
         out.append("No candidate outperformed baseline; review candidates before approval.")
-    out.append(f"Linux UI: tawjih dashboard --run {run.run_id}")
+    out.append("Linux UI: launch_offline_viewer(<run JSON>)")
     if markdown_log_path:
         out.append(f"MD Log  : {markdown_log_path}")
     out.append(sep)
