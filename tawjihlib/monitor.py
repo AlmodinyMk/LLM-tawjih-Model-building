@@ -368,7 +368,8 @@ def summary(rec, live=False):
     """One line's worth of a run record (finished or live)."""
     steps = rec.get("steps") or []
     status = rec.get("status", "?")
-    if live and status == "running" and not alive(rec.get("pid")):
+    if live and status in ("running", "paused") and \
+            not alive(rec.get("pid")):
         status = "stopped"
     now = time.time()
     if rec.get("seconds") is not None:
@@ -462,6 +463,8 @@ class Project:
         d = self.root / "history" / "live"
         out = []
         for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+            if f.name.startswith("control-"):   # tawjih ctl's requests
+                continue
             rec = self._json(f)
             if isinstance(rec, dict):
                 out.append(summary(rec, live=True))

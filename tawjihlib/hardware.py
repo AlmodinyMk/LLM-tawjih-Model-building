@@ -1031,6 +1031,8 @@ def _hw_plan(a):
     strategy, with the reasons. --save keeps it (and a launcher, with a
     command); --run starts the command that way."""
     name = _check_name(a.name, "plan name")
+    if a.restore:
+        return _restore_plan(a.project, name)
     est, params, source = _estimate(a)
     prof = collect_hardware_profile(a.project)
     gpus = read_gpus()
@@ -1112,6 +1114,26 @@ def _hw_plan(a):
         return subprocess.call(argv, cwd=a.project, env=env)
     except OSError as e:
         die("could not start %s: %s" % (target[0], e))
+
+
+def _restore_plan(root, name):
+    """Go back to the plan before the last --save or --approve; the one
+    replaced becomes the previous, so --restore again goes forward."""
+    d = _plans_dir(root)
+    cur, prev = d / ("%s.json" % name), d / ("%s.previous.json" % name)
+    if not prev.is_file():
+        die("plan %s has no earlier version (hardware/plans/%s.previous.json)"
+            % (name, name))
+    now = cur.read_text(encoding="utf-8") if cur.is_file() else None
+    cur.write_text(prev.read_text(encoding="utf-8"), encoding="utf-8")
+    if now is None:
+        prev.unlink()
+    else:
+        prev.write_text(now, encoding="utf-8")
+    _note(root, "hw plan --restore", name)
+    print("plan %s: back to its earlier version; the one it replaced is now "
+          "%s" % (name, prev.name if now is not None else "gone"))
+    return 0
 
 
 def _ranges(cores):
@@ -1604,6 +1626,9 @@ def add_hw_actions(sub, fn_key="fn", fn=cmd_hw):
     sp2.add_argument("--cores", help="manual: cores, such as 0-7")
     sp2.add_argument("--save", action="store_true",
                      help="write hardware/plans/NAME.json (and a launcher)")
+    sp2.add_argument("--restore", action="store_true",
+                     help="go back to the plan before the last --save or "
+                     "bench --approve")
     sp2.add_argument("--run", action="store_true")
     sp2.add_argument("--json", action="store_true")
     _split_at_dashes(sp2)

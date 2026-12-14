@@ -1277,6 +1277,65 @@ read the traces.
   run's baseline. Then `stage_change(..., "instructions", text, why)`
   writes `stage/ID.instructions.json`, and `stage --apply` writes the file.
 
+## Controlling runs
+
+- **The control file.** A run's id is its log's stem (`runs/ID.md`), kept
+  as `run` in its record. Before each step (in every worker, with
+  `--max-workers`), the run reads `history/live/control-ID.json`:
+  `{"action": "pause"|"resume"|"stop"|"cancel", "skip": {file id: output
+  or null}, "by", "at"}`.
+- **Pause** sets the run's status to `paused` and looks again every 0.3 s,
+  until the action is `resume` or the file is gone. Then the status is
+  `running` again.
+- **Stop and cancel.**
+  - Steps not started are marked `stopped` or `cancelled`; steps already
+    running finish.
+  - The log and state are written, and the record gets status `stopped` or
+    `cancelled` and `steps_done`. The control file is removed, and the
+    program exits with status 3.
+  - Each request handled is listed in the record's `control` (action, by,
+    at, `before_step`).
+- **Skip.**
+  - A skip in the control file applies to a step that has not started.
+  - `--skip REF=OUTPUT` passes OUTPUT on: the step's status is `skipped`,
+    `skip` is `given`, and PICK and AMONG apply to OUTPUT.
+  - `--skip REF` leaves the step out (`skip`: `left out`), so the steps fed
+    by it have no active connection and are skipped.
+  - The record's `skip` maps file ids to `given` or `left out`.
+- **`--input-from RUN`** takes the input kept in that run's record. RUN is
+  a record id, a run id, `last` (this path's last run), or a path's name.
+  It cannot go with `--input`.
+- **Carrying.** With `--resume`, the steps done in that run are carried:
+  their output is taken from its `runs/ID.state.json` when the machine
+  side's sha is the same now, the step is not redone, and every step
+  feeding it is carried too. A carried step is `done` with `carried`: the
+  run id. The record's `carried` (`{from, steps}`) and `resumed_from` say so.
+- **`--from REF`** sets `--resume` and adds REF and every step reachable
+  from it through the path's connections to `--redo`.
+- **`ctl ACTION RUN [STEP] [--with OUTPUT] [--wait [S]] [--yes]`.**
+  - It finds a running run by id, path name or `last` (newest), and
+    updates the control file. `--wait` waits until the run shows the
+    status.
+  - `skip` refuses a step that has started.
+  - `cancel` needs `--yes`.
+  - On a run that is not running: `resume` starts a `stopped` run again as
+    `run NAME --resume --input-from ID`, with its backend, `--allow-code`,
+    `--max-workers`, `--on-failure` and the steps it left out; `cancel`
+    marks a `stopped` record `cancelled`. Anything else is an error.
+- **`ps [--days N] [--json]`** lists:
+  - runs with a live file (their status, or `gone` when the process has
+    ended);
+  - the records of the last N days (1) that are `stopped`, `cancelled`,
+    `failed` or `partial`, unless a later record resumed them;
+  - runtime jobs not finished;
+  - servers (running when their pid is alive);
+  - schedules (`paused` or `active`).
+- **`hw plan NAME --restore`** swaps `NAME.json` and `NAME.previous.json`.
+- **In `do`:** `PAUSE`, `RESUME`, `CANCEL`, `STOP`, `SKIP`, `ROLLBACK`,
+  `RESTART` and `STATUS`, with their Arabic words. Targets are `RUN`
+  (default), `SCHEDULE`, `JOB`, `SERVER`, `FILE`, `RELEASE` and `PLAN`.
+  `CANCEL` and `ROLLBACK` are skipped without `--yes`.
+
 ## Reports
 
 `tawjih report KIND [--run RUN] [--path NAME] [--since DATE | --days N]

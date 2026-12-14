@@ -15,10 +15,11 @@ import sys
 import threading
 import time
 from collections.abc import Mapping
+from pathlib import Path
 
 from .core import (
     Die, MARK, __version__, _json_in, _validate_contract, condition_holds,
-    conform, die, inside, who,
+    conform, die, inside, who, who_label,
 )
 from .providers import (
     CHAOS, POLICY_FILE, _step, backend_kind, call_model, default_backend,
@@ -521,7 +522,8 @@ def run_flow(store, name, text, backend, allow_code, flow, resume=False,
              use_cache=True, redo=(), model_override="",
              code_timeout=CODE_TIMEOUT, retries=None, approve=None,
              sandbox=False, max_workers=1, on_failure="stop", iterate=None,
-             trace=False, trace_content=True, trace_session=""):
+             trace=False, trace_content=True, trace_session="", skip=None,
+             carry=None, carry_from=""):
     """Run a flow once, or with ITERATE (or iterate=(rounds, cond)) again
     and again, each round on the result of the one before, until the result
     meets the condition (as for IF). Returns the last result."""
@@ -530,7 +532,8 @@ def run_flow(store, name, text, backend, allow_code, flow, resume=False,
               model_override=model_override, code_timeout=code_timeout,
               retries=retries, approve=approve, sandbox=sandbox,
               max_workers=max_workers, on_failure=on_failure,
-              trace=trace, trace_content=trace_content,
+              trace=trace, trace_content=trace_content, skip=skip,
+              carry=carry, carry_from=carry_from,
               trace_session=trace_session or (
                   "tawjih-%s-%s" % (name, time.strftime("%Y%m%d-%H%M%S"))
                   if it else ""))
@@ -559,7 +562,8 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
               code_timeout=CODE_TIMEOUT, retries=None, approve=None,
               sandbox=False, max_workers=1, on_failure="stop",
               start_input=None, round_of=None, trace=False,
-              trace_content=True, trace_session=""):
+              trace_content=True, trace_session="", skip=None, carry=None,
+              carry_from=""):
     """Execute the machine sides of the files of a flow. A file runs after
     the files that feed it and receives their outputs; a file none of whose
     connections is active is skipped. With max_workers above 1, steps whose
@@ -567,7 +571,17 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
     approval run one by one). With on_failure "continue", a failed step
     without a fallback is left out and the steps after it are skipped,
     instead of stopping the run. Writes the log, state snapshot and result
-    to runs/ and a record of the operation to history/."""
+    to runs/ and a record of the operation to history/.
+
+    skip: {file id: output or None}: the step does not run; with an output
+    it passes that on, with None it is left out and the steps that need it
+    are skipped. While it runs, history/live/control-RUN.json (written by
+    tawjih ctl) can pause it, resume it, stop it (resumable with --resume
+    --input-from RUN), cancel it, or skip steps that have not started; it is
+    read before each step, so a step already running finishes first.
+
+    carry: {file id: output} from an earlier run (carry_from) that stopped:
+    those steps are not run again; their output is passed on as it was."""
     backend = backend or default_backend(store.root)
     pol = load_policy(store.root)
     if allow_code and not pol["allow_code"]:
@@ -617,6 +631,12 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
                         "retries": 0, "fallbacks": 0, "redacted": 0},
               "max_workers": max_workers, "on_failure": on_failure,
               "round": list(round_of) if round_of else None,
+              "skip": {k: ("given" if v is not None else "left out")
+                       for k, v in (skip or {}).items()},
+              "control": [],
+              "carried": {"from": carry_from, "steps": sorted(carry)}
+              if carry else None,
+              "resumed_from": carry_from or None,
               "pid": os.getpid(), "t0": time.time()}
     if CHAOS:       # a run with injected failures is never taken for real
         record["chaos"] = [r["spec"] for r in CHAOS]
@@ -631,6 +651,10 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
                         trace_session)
     livefile = store.root / "history" / "live" / ("%d-%s.json" % (
         os.getpid(), logfile.stem))
+    ctlfile = control_file(store.root, logfile.stem)
+    record["run"] = logfile.stem
+    skips = dict(skip or {})
+    stopping, seen = [], set()
     done_flag = []
 
     def live():
@@ -651,6 +675,61 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
             os.replace(tmp, livefile)
         except OSError:
             pass
+
+    def noted(c, action, p=None):
+        key = (action, c.get("at"))
+        if key in seen:
+            return
+        seen.add(key)
+        with lock:
+            record["control"].append({
+                "action": action, "by": c.get("by"), "at": c.get("at"),
+                "before_step": p["step"] if p else None})
+        log.append("(%s by %s at %s)" % (action, who_label(c.get("by")),
+                                         c.get("at")))
+
+    def gate(p):
+        """Before a step: what tawjih ctl asked. False: do not run it."""
+        while True:
+            if stopping:
+                return False
+            c = read_control(ctlfile)
+            if not c:
+                if record["status"] == "paused":
+                    record["status"] = "running"
+                    live()
+                return True
+            for sid, given in (c.get("skip") or {}).items():
+                if sid not in skips and p["id"] == sid:
+                    skips[sid] = given
+                    record["skip"][sid] = "given" if given is not None \
+                        else "left out"
+                    noted(c, "skip %s" % store.number(sid), p)
+            act = c.get("action")
+            if act in ("stop", "cancel"):
+                noted(c, act, p)
+                stopping.append(act)
+                print("  %s by %s before step %d" % (
+                    "stopped" if act == "stop" else "cancelled",
+                    who_label(c.get("by")), p["step"]), file=sys.stderr)
+                return False
+            if act == "pause":
+                if record["status"] != "paused":
+                    noted(c, "pause", p)
+                    record["status"] = "paused"
+                    print("  paused by %s before step %d (tawjih ctl resume "
+                          "%s)" % (who_label(c.get("by")), p["step"],
+                                   logfile.stem), file=sys.stderr)
+                    live()
+                time.sleep(CONTROL_POLL)
+                continue
+            if record["status"] == "paused":
+                noted(c, "resume", p)
+                record["status"] = "running"
+                print("  resumed by %s" % who_label(c.get("by")),
+                      file=sys.stderr)
+                live()
+            return True
 
     def save_state(outputs_map):
         statefile.write_text(json.dumps({
@@ -947,75 +1026,98 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
                 print("  handoff from tree: %s" % store.ancestors(f)[0].title,
                       file=sys.stderr)
         ps = flow.steps.get(n.id, {})
-        approve_when = n.approve
-        if ps.get("approve") and approve_when not in ("before", "both"):
-            approve_when = "both" if approve_when == "after" else "before"
-        if approve_when in ("before", "both"):
-            ok, _ = _ask_approval(n, "before", prev, approve)
-            _noted(p, "before", approve, ok)
-            if not ok:
-                fail(p, n, "approval", ValueError(
-                    "not approved before the step ran" + (
-                        " (run with --approve ask on a terminal, or "
-                        "--approve auto)" if approve == "deny" else "")),
-                    outputs)
-        try:
-            out = execute(p, n, prev)
-            until = ps.get("until")
-            for attempt in range(ps.get("retry", 0) if until else 0):
-                if condition_holds(out, until[1]) != until[0]:
-                    break
-                with lock:
-                    record["usage"]["retries"] += 1
-                print("  UNTIL %s%s not met; trying again (%d of %d)" % (
-                    "NOT " if until[0] else "", until[1], attempt + 1,
-                    ps["retry"]), file=sys.stderr)
-                log.append("(UNTIL %s%s not met; tried again)" % (
-                    "NOT " if until[0] else "", until[1]))
-                out = execute(p, n, prev, note=(
-                    "\n\n## Your previous answer was not accepted\nIt must "
-                    "%s'%s'. Answer again.\n\nPrevious answer:\n%s" % (
-                        "not satisfy " if until[0] else "satisfy ",
-                        until[1], out)))
-            if until and condition_holds(out, until[1]) == until[0]:
-                raise StepFailure("UNTIL", ValueError(
-                    "the output still does not meet UNTIL %s%s after %d "
-                    "tries" % ("NOT " if until[0] else "", until[1],
-                               ps["retry"] + 1)))
-        except StepFailure as sf:
-            fb = store.nodes.get(n.fallback) if n.fallback else None
-            if fb is None or not (fb.instructions.strip() or fb.code.strip()):
-                fail(p, n, sf.what, sf.err, outputs)
-            print("  failed (%s: %s); falling back to %s [%s]" % (
-                sf.what, sf.err, fb.title, fb.id), file=sys.stderr)
-            log.append("### FAILED (%s), falling back to %s [%s]\n%s" % (
-                sf.what, fb.title, fb.id, sf.err))
-            with lock:
-                record["usage"]["fallbacks"] += 1
-            p["fallback"] = fb.id
+        carried = n.id in (carry or {})
+        given = skips.get(n.id, False) if n.id in skips else False
+        if carried:
+            given = carry[n.id]
+        if n.id in skips and skips[n.id] is None:
+            p.update(status="skipped", skip="left out")
+            print("  skipped on request; the steps that need it are skipped "
+                  "too", file=sys.stderr)
+            log.append("skipped on request: left out")
+            return
+        if carried:
+            out = given
+            p["carried"] = carry_from
+            print("  carried over from run %s" % carry_from, file=sys.stderr)
+            log.append("output carried over from run %s" % carry_from)
+        elif given is not False:
+            out = given
+            p["skip"] = "given"
+            print("  skipped on request; its output was given",
+                  file=sys.stderr)
+            log.append("skipped on request: the output was given (%d "
+                       "characters)" % len(out))
+        else:
+            approve_when = n.approve
+            if ps.get("approve") and approve_when not in ("before", "both"):
+                approve_when = "both" if approve_when == "after" else "before"
+            if approve_when in ("before", "both"):
+                ok, _ = _ask_approval(n, "before", prev, approve)
+                _noted(p, "before", approve, ok)
+                if not ok:
+                    fail(p, n, "approval", ValueError(
+                        "not approved before the step ran" + (
+                            " (run with --approve ask on a terminal, or "
+                            "--approve auto)" if approve == "deny" else "")),
+                        outputs)
             try:
-                out = execute(p, fb, prev)
-            except StepFailure as sf2:
-                fail(p, n, sf2.what + " (in the fallback %s)" % fb.title,
-                     sf2.err, outputs)
-        if approve_when in ("after", "both"):
-            ok, edited = _ask_approval(n, "after", out, approve)
-            _noted(p, "after", approve, ok, edited is not None)
-            if not ok:
-                fail(p, n, "approval", ValueError(
-                    "the output was not approved" + (
-                        " (run with --approve ask on a terminal, or "
-                        "--approve auto)" if approve == "deny" else "")),
-                    outputs)
-            if edited is not None:
-                log.append("(output replaced by hand at approval)")
-                if n.produces:
-                    edited, cerr = conform(edited, n.produces, "output",
-                                           store.root)
-                    if cerr:
-                        fail(p, n, "contract", ValueError(cerr), outputs)
-                out = edited
-        if ps.get("pick"):
+                out = execute(p, n, prev)
+                until = ps.get("until")
+                for attempt in range(ps.get("retry", 0) if until else 0):
+                    if condition_holds(out, until[1]) != until[0]:
+                        break
+                    with lock:
+                        record["usage"]["retries"] += 1
+                    print("  UNTIL %s%s not met; trying again (%d of %d)" % (
+                        "NOT " if until[0] else "", until[1], attempt + 1,
+                        ps["retry"]), file=sys.stderr)
+                    log.append("(UNTIL %s%s not met; tried again)" % (
+                        "NOT " if until[0] else "", until[1]))
+                    out = execute(p, n, prev, note=(
+                        "\n\n## Your previous answer was not accepted\nIt must "
+                        "%s'%s'. Answer again.\n\nPrevious answer:\n%s" % (
+                            "not satisfy " if until[0] else "satisfy ",
+                            until[1], out)))
+                if until and condition_holds(out, until[1]) == until[0]:
+                    raise StepFailure("UNTIL", ValueError(
+                        "the output still does not meet UNTIL %s%s after %d "
+                        "tries" % ("NOT " if until[0] else "", until[1],
+                                   ps["retry"] + 1)))
+            except StepFailure as sf:
+                fb = store.nodes.get(n.fallback) if n.fallback else None
+                if fb is None or not (fb.instructions.strip() or fb.code.strip()):
+                    fail(p, n, sf.what, sf.err, outputs)
+                print("  failed (%s: %s); falling back to %s [%s]" % (
+                    sf.what, sf.err, fb.title, fb.id), file=sys.stderr)
+                log.append("### FAILED (%s), falling back to %s [%s]\n%s" % (
+                    sf.what, fb.title, fb.id, sf.err))
+                with lock:
+                    record["usage"]["fallbacks"] += 1
+                p["fallback"] = fb.id
+                try:
+                    out = execute(p, fb, prev)
+                except StepFailure as sf2:
+                    fail(p, n, sf2.what + " (in the fallback %s)" % fb.title,
+                         sf2.err, outputs)
+            if approve_when in ("after", "both"):
+                ok, edited = _ask_approval(n, "after", out, approve)
+                _noted(p, "after", approve, ok, edited is not None)
+                if not ok:
+                    fail(p, n, "approval", ValueError(
+                        "the output was not approved" + (
+                            " (run with --approve ask on a terminal, or "
+                            "--approve auto)" if approve == "deny" else "")),
+                        outputs)
+                if edited is not None:
+                    log.append("(output replaced by hand at approval)")
+                    if n.produces:
+                        edited, cerr = conform(edited, n.produces, "output",
+                                               store.root)
+                        if cerr:
+                            fail(p, n, "contract", ValueError(cerr), outputs)
+                    out = edited
+        if ps.get("pick") and not carried:      # a carried output was picked
             obj, _ = _json_in(out)
             if not isinstance(obj, dict) or ps["pick"] not in obj:
                 fail(p, n, "PICK", ValueError(
@@ -1047,7 +1149,8 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
             print("  chose: %s %s" % (store.number(pick),
                                       store.nodes[pick].title), file=sys.stderr)
             log.append("chose: %s [%s]" % (store.nodes[pick].title, pick))
-        p.update(status="done", output_chars=len(out))
+        p.update(status="skipped" if p.get("skip") else "done",
+                 output_chars=len(out))
 
     def threadable(p):
         """A step a worker thread may run: no code to run here and no
@@ -1061,6 +1164,10 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
         return not (n.approve or ps.get("approve")) or approve != "ask"
 
     def guarded(p):
+        if not gate(p):
+            p["status"] = "stopped" if stopping[0] == "stop" else "cancelled"
+            live()
+            return
         t = time.time()
         p.update(status="running", started_at=round(t, 3))
         live()
@@ -1120,6 +1227,10 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
                 for p in ready:
                     finished.add(p["id"])
                     pending.remove(p)
+    if stopping:
+        return _stopped(store, name, record, stopping[0], log, logfile,
+                        statefile, save_state, outputs, document, ctlfile,
+                        tracer)
     ends = [t for t in flow.terminals() if t in outputs]
     if len(ends) == 1:
         result = outputs[ends[0]]
@@ -1140,6 +1251,7 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
               "continue)" % ", ".join(map(str, sorted(failures))),
               file=sys.stderr)
     rec = document()
+    _drop(ctlfile)
     if tracer:
         tracer.finish(result)
     print("log: %s\nstate: %s\nresult: %s\nrecord: %s" % (
@@ -1147,7 +1259,59 @@ def _run_once(store, name, text, backend, allow_code, flow, resume=False,
     return result
 
 
+CONTROL_POLL = 0.3      # seconds between looks at the control file, paused
+
+
+def control_file(root, run):
+    """Where tawjih ctl leaves its request for a running run."""
+    return Path(root) / "history" / "live" / ("control-%s.json" % run)
+
+
+def read_control(f):
+    try:
+        c = json.loads(Path(f).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return c if isinstance(c, dict) else None
+
+
+def _drop(f):
+    try:
+        Path(f).unlink()
+    except OSError:     # already gone, or never written: nothing to remove
+        return
+
+
+def _stopped(store, name, record, how, log, logfile, statefile, save_state,
+             outputs, document, ctlfile, tracer):
+    """A run stopped or cancelled between steps: its log, state and record
+    are written as they stand, then the program exits with status 3."""
+    logfile.write_text("\n".join(log) + "\n", encoding="utf-8")
+    save_state(outputs)
+    done = [p["step"] for p in record["steps"] if p.get("status") in
+            ("done", "skipped")]
+    record.update(status="stopped" if how == "stop" else "cancelled",
+                  steps_done=done)
+    rec = document()
+    _drop(ctlfile)
+    if tracer:
+        tracer.finish(None, "the run was %s" % record["status"])
+    print("log: %s\nstate: %s\nrecord: %s" % (logfile, statefile, rec),
+          file=sys.stderr)
+    if how == "stop":
+        print("stopped after %d of %d step(s); to go on: tawjih run %s "
+              "--resume --input-from %s" % (len(done), len(record["steps"]),
+                                            name, logfile.stem),
+              file=sys.stderr)
+    else:
+        print("cancelled after %d of %d step(s)" % (len(done),
+                                                    len(record["steps"])),
+              file=sys.stderr)
+    sys.exit(3)
+
+
 __all__ = [
+    'CONTROL_POLL', 'control_file', 'read_control',
     'CODE_TIMEOUT', 'CodeTimeout', 'SANDBOX_BOOT', 'SANDBOX_FILE_MB',
     'SANDBOX_LIMITS', 'SANDBOX_MEMORY_MB', 'SandboxError', 'StepFailure',
     'StepOutputs', '_BranchFailed', '_RoutedLog', '_ask_approval', '_noted',

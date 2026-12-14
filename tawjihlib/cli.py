@@ -66,6 +66,7 @@ from .hardware import add_hardware_parser
 from .agents import add_agent_parser
 from .optimizer import add_optimize_parser
 from .reports import add_report_parser
+from .control import add_control_parsers
 from .router import add_router_parser
 from .runtimes import KINDS as RUNTIME_KINDS, TEMPLATES as RUNTIME_TEMPLATES, cmd_runtime  # noqa: E501
 from .home import TOPICS, cmd_home
@@ -153,9 +154,10 @@ def resolve_backend(a):
 
 def cmd_do(a):
     """Management statements (CREATE, EDIT, MOVE, COPY, MERGE, DELETE,
-    CHECK, GC, PATH, REPORT; in Arabic too), translated into commands. Without
-    --run it only shows them; DELETE, GC and MERGE also need --yes to
-    remove anything, and EDIT stages its proposal unless --yes."""
+    CHECK, GC, PATH, REPORT, PAUSE, RESUME, CANCEL, STOP, SKIP, ROLLBACK,
+    RESTART, STATUS; in Arabic too), translated into commands. Without
+    --run it only shows them; DELETE, GC, MERGE, CANCEL and ROLLBACK also
+    need --yes, and EDIT stages its proposal unless --yes."""
     text = " ".join(a.statements)
     if a.file:
         text = Path(a.file).read_text(encoding="utf-8-sig") + "\n" + text
@@ -178,6 +180,10 @@ def cmd_do(a):
     for k, (stmt, argv, destructive) in enumerate(todo, 1):
         if argv[0] == "merge" and not a.yes:
             print("%d. skipped (MERGE removes a file; add --yes)" % k)
+            continue
+        if destructive and not a.yes and argv[0] not in ("rm", "gc"):
+            print("%d. skipped (%s cannot be undone from here; add --yes)"
+                  % (k, stmt.split()[0]))
             continue
         print("== %d. %s" % (k, stmt))
         sub = resolve_backend(parser.parse_args(["-p", a.project] + argv))
@@ -280,6 +286,12 @@ def cmd_approve(a):
                      encoding="utf-8")
         print("-> %s" % r["status"])
     return 0
+
+
+def _rerun(argv):
+    """Run a tawjih command line in this process (tawjih ctl resume)."""
+    sub = resolve_backend(build_parser().parse_args(argv))
+    return sub.fn(sub)
 
 
 def build_parser():
@@ -815,6 +827,17 @@ def build_parser():
                    help="with --resume: ask this step again (repeatable)")
     s.add_argument("--no-cache", action="store_true",
                    help="do not keep the model's answers in cache/")
+    s.add_argument("--from", dest="from_step", metavar="REF",
+                   help="start again from this step: it and every step after "
+                   "it are asked again, the ones before come from the kept "
+                   "answers (implies --resume)")
+    s.add_argument("--input-from", metavar="RUN",
+                   help="the input of an earlier run (its id, last, or a "
+                   "path's name)")
+    s.add_argument("--skip", action="append", metavar="REF[=OUTPUT]",
+                   help="do not run this step: with =OUTPUT pass that on, "
+                   "without it leave it out and skip what needs it "
+                   "(repeatable)")
     s.set_defaults(fn=cmd_run)
 
     s = sub.add_parser("cache", help="show or empty the kept model answers")
@@ -884,6 +907,17 @@ def build_parser():
                    help="with --resume: ask this step again (repeatable)")
     s.add_argument("--no-cache", action="store_true",
                    help="do not keep the model's answers in cache/")
+    s.add_argument("--from", dest="from_step", metavar="REF",
+                   help="start again from this step: it and every step after "
+                   "it are asked again, the ones before come from the kept "
+                   "answers (implies --resume)")
+    s.add_argument("--input-from", metavar="RUN",
+                   help="the input of an earlier run (its id, last, or a "
+                   "path's name)")
+    s.add_argument("--skip", action="append", metavar="REF[=OUTPUT]",
+                   help="do not run this step: with =OUTPUT pass that on, "
+                   "without it leave it out and skip what needs it "
+                   "(repeatable)")
     s.set_defaults(fn=cmd_produce)
 
     s = sub.add_parser("graph", help="draw the trees or a path (Mermaid, "
@@ -1169,7 +1203,9 @@ def build_parser():
     s.set_defaults(fn=cmd_approve)
 
     s = sub.add_parser("do", help="management statements: CREATE, EDIT, "
-                       "MOVE, COPY, MERGE, DELETE, CHECK, GC, PATH, REPORT (Arabic "
+                       "MOVE, COPY, MERGE, DELETE, CHECK, GC, PATH, REPORT, PAUSE, "
+                       "RESUME, CANCEL, STOP, SKIP, ROLLBACK, RESTART, STATUS "
+                       "(Arabic "
                        "too); shown unless --run")
     s.add_argument("statements", nargs="*")
     s.add_argument("--file", help="a script of statements, one per line")
@@ -1237,6 +1273,7 @@ def build_parser():
     add_agent_parser(sub)
     add_optimize_parser(sub)
     add_report_parser(sub)
+    add_control_parsers(sub, rerun=_rerun)
     add_router_parser(sub)
 
     s = sub.add_parser("provider", help="named providers (providers.json): "

@@ -651,6 +651,7 @@ too (English by default; `--arabic` is the same as `--lang ar`).
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
+| `ps` / `ctl pause\|resume\|stop\|cancel\|skip RUN` | every operation's state; control a run between its steps; see [Controlling runs](#controlling-runs-ctl-ps---skip---from) |
 | `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | reports from everything Tawjih has recorded; see [Reports](#reports-report) |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | other wordings of a file's instructions measured on cases, the winner staged for review; see [Optimizing a file's instructions](#optimizing-a-files-instructions-optimize) |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | a model server on Kubernetes (through kubectl) or as a systemd service on your machines (through ansible-playbook); changes need `--yes`; see [On a cluster or on your own machines](#on-a-cluster-or-on-your-own-machines-k8s-and-ansible) |
@@ -864,6 +865,65 @@ Its `apply_approval_decision` writes the file it is given directly when
 told `APPROVE`, `اعتمد` or `موافق`; `tawjih optimize` does not use it, and
 stages instead.
 
+## Controlling runs: `ctl`, `ps`, `--skip`, `--from`
+
+A running path run can be paused, resumed, stopped, cancelled, or told to
+skip a step, from another terminal. Each request is carried out **between
+steps**: a step already running (a model call, a code step) finishes
+first, and is never cut off in the middle.
+
+```
+tawjih.py ps                                     # runs (running, paused, stopped), jobs, servers, schedules
+tawjih.py ctl pause last --wait                  # pauses before its next step
+tawjih.py ctl resume last                        # goes on
+tawjih.py ctl stop slow                          # stops before its next step; resumable
+tawjih.py ctl resume slow-20261214-105023        # a stopped run: started again; finished steps carried over
+tawjih.py ctl cancel last --yes                  # stops for good; not resumed
+tawjih.py ctl skip last 1.3 --with "fixed text"  # a step that has not started: pass this on instead
+tawjih.py ctl skip last 1.3                      # ... or leave it out, and the steps that need it
+
+tawjih.py run p --input "..." --skip 1.3="fixed text"   # the same, from the start
+tawjih.py run p --from 1.2 --input-from last     # ask 1.2 and every step after it again
+tawjih.py run p --resume --input-from RUN        # go on from a run that stopped
+```
+
+- **The run.** `RUN` is the run's id (as `ps` and `runs/` show it), a
+  path's name, or `last`. The run reads `history/live/control-RUN.json`
+  before each step. `tawjih ctl` writes that file.
+- **Stop and resume.** A stopped run keeps its log, state and record (status
+  `stopped`, the steps done, who stopped it and when), and the program exits
+  with status 3. `ctl resume` starts it again with `--resume --input-from`,
+  and the same provider and options. Steps that finished, whose machine side
+  is unchanged and which are fed only by such steps, are **carried over**:
+  they are not run again, model or code. The new record says which run it
+  resumed, and `ps` no longer lists the old one.
+- **Cancel** is a stop that is not resumed. It needs `--yes`.
+- **Skip.** A skipped step either passes on the output given with `=` or
+  `--with`, or is left out, and then the steps that need it are skipped too.
+  Records and `report flow` mark it.
+- **`--from REF`.** It asks REF and every step after it again. The steps
+  before it come from the kept answers, or are carried with
+  `--input-from`.
+- **`ps`** also shows runs whose process ended without a record (`gone`), and
+  the stopped and failed runs of the last day (`--days`).
+- **In `top`,** a paused run shows as paused.
+
+As management statements, in English or Arabic:
+
+| Statement | Command |
+|---|---|
+| `PAUSE [RUN] x` (علّق) / `RESUME [RUN] x` (استأنف) | `ctl pause x` / `ctl resume x` |
+| `PAUSE SCHEDULE x` / `RESUME SCHEDULE x` (جدول) | `pause x` / `resume x` |
+| `STOP [RUN] x` (أوقف) / `STOP SERVER x` (خادم) | `ctl stop x` / `server stop x` |
+| `CANCEL [RUN] x` (ألغِ) / `CANCEL JOB x` (مهمة) / `CANCEL SCHEDULE x` | `ctl cancel x --yes` / `runtime cancel x` / `cancel x` |
+| `SKIP step IN run [WITH "output"]` (تجاوز، في، مع) | `ctl skip run step [--with ...]` |
+| `ROLLBACK FILE ref [TO n]` / `ROLLBACK RELEASE name` / `ROLLBACK PLAN name` (استرجع ملف، إصدار، خطة) | `revert ref [--version n]` / `release rollback name` / `hw plan name --restore` |
+| `RESTART path FROM step [INPUT FROM run]` (أعد، من، مدخل) | `run path --from step --input-from last` |
+| `STATUS` (حالة) | `ps` |
+
+`CANCEL` and `ROLLBACK` run only with `do --run --yes`. `last_run` and
+`آخر` mean the last run.
+
 ## Reports: `report`
 
 Tawjih keeps a record of its files, paths and events in several places,
@@ -942,6 +1002,7 @@ python tawjih.py do --file ops.txt --run
 | `GC` (نظّف) | `gc` |
 | `PATH name statements` (مسار) | `path`: the rest is the path language, with `,` between its statements |
 | `REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file]` (تقرير، عن، من، بصيغة، إلى) | `report`; see [Reports](#reports-report) |
+| `PAUSE`, `RESUME`, `STOP`, `CANCEL`, `SKIP`, `ROLLBACK`, `RESTART`, `STATUS` (علّق، استأنف، أوقف، ألغِ، تجاوز، استرجع، أعد، حالة) | see [Controlling runs](#controlling-runs-ctl-ps---skip---from) |
 
 Statements are separated by a new line, `/`, `;` or `؛`; a line starting
 with `#` is a comment. Every statement is checked before any runs, and the

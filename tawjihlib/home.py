@@ -148,6 +148,10 @@ CARDS = [
          "Which provider for a file, and why not the others."),
         ("route trip", "breaker", "route trip NAME",
          "Keep a provider out for a while; route reset lets it back."),
+        ("ctl", "control", "ctl stop last",
+         "Pause, resume, stop, cancel or skip a step of a running run."),
+        ("ps", "state", "ps",
+         "Runs (running, paused, stopped), jobs, servers, schedules."),
         ("report", "records", "report flow --run last",
          "Every run, step, evaluation and event, read into one report."),
         ("agent", "stage", "agent run TEXT --execute",
@@ -319,6 +323,14 @@ TOPICS = {
          "passed, its median is at least 3% lower and its slow runs stay "
          "under the baseline's median. --approve RUN keeps its settings in "
          "hardware/plans/; nothing on the system changes."),
+        ("Control", "tawjih.py ps\n"
+         "tawjih.py ctl pause last\n"
+         "tawjih.py ctl resume last\n"
+         "Between steps, a running run can be paused, resumed, stopped "
+         "(resumable: finished steps are carried over), cancelled, or told "
+         "to skip a step not started. run --skip REF[=OUTPUT], --from REF "
+         "and --input-from RUN do the same from the start. In do: PAUSE, "
+         "RESUME, STOP, CANCEL, SKIP, ROLLBACK, RESTART, STATUS."),
         ("Project reports", "tawjih.py report full --format html -o r.html\n"
          "tawjih.py report compare p1-20261214-101941 last\n"
          "One list of events from every record Tawjih keeps (runs and "
