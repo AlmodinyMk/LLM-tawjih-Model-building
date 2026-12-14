@@ -9,7 +9,7 @@ from importlib import import_module as _import
 MODULES = ("optimize", "core", "providers", "hardware", "tracing", "engine",
     "agents", "router", "commands", "library", "manage", "outputs",
     "evaluate", "governance", "runtimes", "serving", "clusters", "arch",
-    "script", "mcpserver", "home", "monitor", "dashboard", "health", "cli",)
+    "script", "mcpserver", "home", "monitor", "dashboard", "health", "cli")
 for _name in MODULES:
     _m = _import("%s.%s" % (__name__, _name))
     globals().update({_k: getattr(_m, _k) for _k in _m.__all__})
