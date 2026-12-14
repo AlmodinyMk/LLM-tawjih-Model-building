@@ -25,10 +25,22 @@ tawjih new "Algebra" --parent 1
 tawjih tree
 ```
 
-## What's new in 0.19.0
+## What's new in 0.20.0
 
-- Package release updated to `0.19.0` on PyPI with matching tag verification and Sigstore release signing.
-- Maintenance, documentation, and static analysis updates across the repository.
+- **This machine's hardware: `tawjih hw`.**
+  - `probe`, `affinity`, `compile` (with `llvm-mca`), `mlir` (PJRT), `route`, and firmware updates through fwupd.
+  - `bios`: reads the firmware (BIOS or UEFI, board, Secure Boot, TPM, boot entries) and explains each reading. It never writes.
+  - `sensors`: temperatures, power and fans.
+  - `vram`: the GPU memory a model needs, and which GPUs it fits on.
+  - `plan`: GPUs, a NUMA node and cores for a model, by strategy.
+  - `bench`: settings measured round-robin against a baseline; the winner's settings are kept.
+  - `report`: inventory, sensors, bench runs, plans and the audit trail.
+  - NVIDIA, AMD and Intel GPUs are read, also in `top`, `dashboard` and `health`.
+- **Providers and changes.** `tawjih route` picks a provider per file and explains why. `tawjih agent` plans, reads files and stages changes for review, and never writes a file. `tawjih optimize` measures other wordings of a file's instructions on held-out cases and stages the better one.
+- **Reports.** `tawjih report` reads every record Tawjih keeps into one list of events, and reports on the project, flows between files, dependencies, builds, hardware, AI use, errors and history. It also compares two runs. Formats: Markdown, CSV, JSON and HTML.
+- **Run control.** `tawjih ctl` pauses, resumes, stops (resumable without redoing finished steps), cancels or skips a step of a running run, between its steps. `tawjih ps` shows every run, job, server and schedule. `run --from REF`, `--skip REF[=OUTPUT]` and `--input-from RUN` do the same from the start.
+- **In `do`.** `REPORT`, `PAUSE`, `RESUME`, `STOP`, `CANCEL`, `SKIP`, `ROLLBACK`, `RESTART` and `STATUS`, in English and Arabic.
+- **New policy keys.** `allow_hardware_control`, `allow_firmware_update`, `sandbox_isolation` and `max_agent_turns`.
 
 ## Features
 
@@ -90,7 +102,14 @@ tawjih tree
   approved and reviewed.
 - Checked on every change with CodeQL, fuzzed with ClusterFuzzLite, and
   released with Sigstore signatures.
-- `tawjih do`: management statements in English or Arabic.
+- `tawjih do`: management statements in English or Arabic, including
+  `REPORT` and run control (`PAUSE`, `STOP`, `RESTART FROM` …).
+- `tawjih report`: one view of every record, and two runs compared.
+- `tawjih ctl` and `tawjih ps`: control a run between its steps, and see
+  every operation's state.
+- `tawjih hw`: the processor, memory, GPUs of every maker, sensors and the
+  firmware (read only), GPU-memory estimates, placement and measured
+  settings.
 
 Full documentation, the example project, the Linux windows and the optional
 training bridge are in the repository. The bridge (`plugins/neural_bridge.py`:
