@@ -138,10 +138,18 @@ CARDS = [
          "This computer: CPU, instruction sets, NUMA, GPUs, compilers."),
         ("hw compile", "build", "hw compile REF --mca",
          "A file's code built for this CPU and timed with llvm-mca."),
+        ("hw bios", "firmware", "hw bios",
+         "The firmware read, never written, and what each reading means."),
+        ("hw plan", "place", "hw plan NAME --params 8B",
+         "GPUs, a NUMA node and cores for a model, by a strategy."),
+        ("hw bench", "measure", "hw bench NAME --try SPEC",
+         "Settings for a command measured round-robin; keep the winner."),
         ("route", "providers", "route explain REF",
          "Which provider for a file, and why not the others."),
         ("route trip", "breaker", "route trip NAME",
          "Keep a provider out for a while; route reset lets it back."),
+        ("report", "records", "report flow --run last",
+         "Every run, step, evaluation and event, read into one report."),
         ("agent", "stage", "agent run TEXT --execute",
          "Plans, reads files and stages changes; never writes one."),
         ("optimize", "improve", "optimize run REF --cases FILE",
@@ -265,8 +273,14 @@ TOPICS = {
     "agents": ("Hardware, routing, agents and optimizing", [
         ("This computer", "tawjih.py hw probe\n"
          "tawjih.py hw route 1.2\n"
+         "tawjih.py hw bios\n"
+         "tawjih.py hw sensors\n"
+         "tawjih.py hw vram --params 8B\n"
          "The processor, its instruction sets, NUMA nodes, GPUs and "
-         "compilers, and what fits a file here. affinity, compile, mlir and "
+         "compilers (NVIDIA, AMD and Intel GPUs), and what fits a file here. "
+         "bios reads the firmware and explains each reading, sensors reads "
+         "temperatures and power, vram estimates a model's GPU memory: "
+         "these only read. affinity, compile, mlir and "
          "firmware write a plan under hardware/; --run carries it out, and "
          "the policy must allow it (allow_hardware_control, "
          "allow_firmware_update). Arabic: عتاد."),
@@ -287,6 +301,34 @@ TOPICS = {
          "Other wordings of the file's instructions measured on cases: "
          "chosen on some, checked on cases held out. optimize approve "
          "stages the winner for review. Arabic: تحسين."),
+    ]),
+    "hardware": ("Placing and measuring work on this machine", [
+        ("A plan", "tawjih.py hw plan chat --params 8B --context 8192 "
+         "--layers 32 --kv-heads 8 --head-dim 128\n"
+         "tawjih.py hw plan chat --arch 1.4 --strategy energy-efficient "
+         "--save -- python3 serve.py\n"
+         "GPUs (never mixing makers), the NUMA node they sit on and its "
+         "cores, the variables that select them, and why. Strategies: "
+         "balanced, memory-priority, gpu-priority, performance-priority, "
+         "energy-efficient, cpu-priority, manual. --save keeps it in "
+         "hardware/plans/ with a launcher; --run starts the command so."),
+        ("Measured settings", "tawjih.py hw bench gen --try \"threads=4\" "
+         "--try \"cores=0-7 numa=0\" --repeat 5 --run -- python3 gen.py\n"
+         "The baseline and each candidate run round-robin, so heat and other "
+         "load fall on all alike. A candidate wins only when every run "
+         "passed, its median is at least 3% lower and its slow runs stay "
+         "under the baseline's median. --approve RUN keeps its settings in "
+         "hardware/plans/; nothing on the system changes."),
+        ("Project reports", "tawjih.py report full --format html -o r.html\n"
+         "tawjih.py report compare p1-20261214-101941 last\n"
+         "One list of events from every record Tawjih keeps (runs and "
+         "steps, evaluations, versions, servers, hardware, agents, "
+         "releases, jobs), and reports on it: project, flow, deps, build, "
+         "hardware, ai, errors, history, full. In do: REPORT, تقرير."),
+        ("Reports", "tawjih.py hw report inventory --format md -o hw.md\n"
+         "tawjih.py hw report audit --format csv\n"
+         "inventory, sensors, bench, plans and audit (who ran, approved or "
+         "bound what), as Markdown, CSV or JSON."),
     ]),
     "top": ("Watching runs (top)", [
         ("The board", "tawjih top\nThe processor, memory, disk, network "

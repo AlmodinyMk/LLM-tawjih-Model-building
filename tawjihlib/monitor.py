@@ -22,6 +22,7 @@ from pathlib import Path
 from .commands import _fancy, display_width, tree_lines
 from .core import Die, Store, alive, key_values
 from .home import C, Paint
+from .sysinfo import read_drm_gpus
 from .serving import (
     ENGINES as srv_ENGINES,
     _auth as srv__auth,
@@ -130,6 +131,7 @@ class System:
         self.hist = deque(maxlen=600)
         self.gpu, self.gpu_t = None, 0.0
         self.has_smi = bool(shutil.which("nvidia-smi"))
+        self.has_drm = os.name != "nt" and bool(other_gpus())
         self.name = self._cpu_name()
 
     @staticmethod
@@ -227,11 +229,14 @@ class System:
         return rx, tx
 
     def _gpus(self, now):
-        if not self.has_smi:
+        if not self.has_smi and not self.has_drm:
             return None
         if now - self.gpu_t >= 2.0:
             self.gpu_t = now
+            self.gpu = None
             try:
+                if not self.has_smi:
+                    raise OSError("no nvidia-smi")
                 out = subprocess.run(["nvidia-smi", GPU_QUERY,
                                       "--format=csv,noheader,nounits"],
                                      capture_output=True, text=True,
@@ -240,6 +245,9 @@ class System:
                             out.strip().splitlines()]
             except (OSError, ValueError, subprocess.SubprocessError):
                 self.gpu = None
+            other = other_gpus() if self.has_drm else []
+            if other:
+                self.gpu = (self.gpu or []) + other
         return self.gpu
 
     @staticmethod
@@ -323,7 +331,29 @@ def gpu_row(line):
     idx, name, util, used, total, free = [x.strip() for x in line.split(",")]
     return {"index": int(idx), "name": name, "util": float(util),
             "used": float(used) * 2 ** 20, "total": float(total) * 2 ** 20,
-            "free": float(free) * 2 ** 20}
+            "free": float(free) * 2 ** 20, "vendor": "nvidia",
+            "tag": idx}
+
+
+TAG_PREFIX = {"nvidia": "", "amd": "A", "intel": "I"}
+
+
+def other_gpus(drm_dir="/sys/class/drm"):
+    """AMD and Intel GPUs in the rows top and dashboard show; their tag is
+    A0, A1 ... or I0 ... so they never read as NVIDIA's 0, 1 ...
+    used, total and free are None when the driver does not show them."""
+    out = []
+    for g in read_drm_gpus(drm_dir):
+        out.append({"index": g["index"], "name": g["name"],
+                    "util": float(g["busy"]) if g["busy"] is not None
+                    else None, "used": g["used"], "total": g["total"],
+                    "free": g["free"], "vendor": g["vendor"],
+                    "tag": TAG_PREFIX[g["vendor"]] + str(g["index"])})
+    return out
+
+
+def gpu_tag(g, i=0):
+    return g.get("tag") or str(g.get("index", i))
 
 
 # ----------------------------------------------------------------- project
@@ -733,12 +763,11 @@ def cpu_panel(d, s, w, h, interval, lang="en"):
     # each core, then how busy each GPU is (its memory is in mem): one
     # column if they fit, else the cores and the GPUs in columns of their own
     cores = [("C%d" % i, v) for i, v in enumerate(s["cores"] or [])]
-    gpus = [("GPU%d" % g.get("index", i), g["util"])
+    gpus = [("GPU%s" % gpu_tag(g, i), g["util"])
             for i, g in enumerate(s.get("gpu") or [])]
     kinds = {}
     for i, g in enumerate(s.get("gpu") or []):
-        kinds.setdefault(gpu_model(g["name"]), []).append(
-            str(g.get("index", i)))
+        kinds.setdefault(gpu_model(g["name"]), []).append(gpu_tag(g, i))
     room = inner - 3 - (1 if kinds else 0)
     if (cores or gpus) and room > 0:
         if len(cores) + len(gpus) <= room:
@@ -758,7 +787,8 @@ def cpu_panel(d, s, w, h, interval, lang="en"):
                 if r < len(c):
                     name, v = c[r]
                     line += [(_ljust(name, lw), "sub")] + d.meter(
-                        v, bw) + [(_rjust("%.0f%%" % v, 5), "dim"),
+                        v, bw) + [(_rjust("—" if v is None else
+                                          "%.0f%%" % v, 5), "dim"),
                                   (" ", None)]
                 else:
                     line += [(" " * cw, None)]
@@ -818,8 +848,12 @@ def mem_panel(d, s, project, w, min_free=8000, lang="en"):
     for i, g in enumerate(gpus):
         # each GPU's memory as Disk: used, and what is free (red below
         # --min-free); how busy each GPU is shows with the cores
-        name = _ljust("VRAM%d" % g.get("index", i), 6)
+        name = _ljust("VRAM%s" % gpu_tag(g, i), 6)
         free = g.get("free")
+        if g.get("total") is None:      # a driver that does not show it
+            lines.append([(name, "sub"), ("not shown by %s's driver" %
+                                          g.get("vendor", "its"), "dim")])
+            continue
         pct = 100.0 * g["used"] / max(1, g["total"])
         if free is None:
             lines.append([(name, "sub")] + d.meter(pct, bw) + [
@@ -831,8 +865,9 @@ def mem_panel(d, s, project, w, min_free=8000, lang="en"):
                                                 else None) +
                      [(_rjust(fmt_bytes(free), 11), "red" if low else
                        "text"), (_rjust("free", 5), "dim")])
-    if gpus and gpus[0].get("free") is not None:
-        ok = [str(g.get("index", i)) for i, g in enumerate(gpus)
+    nv = [g for g in gpus if g.get("vendor", "nvidia") == "nvidia"]
+    if nv and nv[0].get("free") is not None:
+        ok = [str(g.get("index", i)) for i, g in enumerate(nv)
               if g["free"] / 2 ** 20 >= min_free]
         lines.append([(tr("free for auto: ", lang), "sub"),
                       (",".join(ok) or tr("none", lang),
@@ -1491,4 +1526,5 @@ def cmd_top(a):
 
 __all__ = ['Draw', 'Keys', 'Project', 'System', 'alive', 'cmd_top',
            'fmt_bytes', 'fmt_secs', 'gpu_model', 'gpu_row', 'render', 'server_action',
-           'server_use', 'snapshot_json', 'summary', 'watched']
+           'server_use', 'snapshot_json', 'summary', 'watched', 'TAG_PREFIX',
+           'gpu_tag', 'other_gpus']

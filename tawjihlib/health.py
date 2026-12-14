@@ -19,6 +19,7 @@ import urllib.parse
 from pathlib import Path
 
 from .core import Die, Store
+from .sysinfo import read_drm_gpus
 from .providers import (
     BACKENDS, NETWORK_KINDS, POLICY_FILE, _is_local, breaker_open,
     breaker_settings, load_breakers, load_policy, load_providers,
@@ -209,12 +210,25 @@ def report(root, local_only=False):
         for state, text in check_server(root, n, cfg):
             rep["servers"].append((n, state, text))
     gpus = gpu_list()
-    if gpus is None:
-        rep["computer"].append(("GPU", INFO, "no nvidia-smi here"))
+    other = read_drm_gpus() if os.name != "nt" else []
+    if gpus is None and not other:
+        rep["computer"].append(("GPU", INFO, "no nvidia-smi here, and no AMD "
+                                "or Intel GPU in /sys/class/drm"))
     for g in gpus or []:
         rep["computer"].append(("GPU %d" % g["index"], OK, "%s, %d of %d MiB "
                                 "free, %d%% busy" % (g["name"], g["free"],
                                                      g["total"], g["busy"])))
+    for g in other:
+        tag = ("A" if g["vendor"] == "amd" else "I") + str(g["index"])
+        if g["total"] is None:
+            text = "%s (%s); its driver shows no memory use" % (
+                g["name"], g["vendor"])
+        else:
+            text = "%s (%s), %d of %d MiB free%s" % (
+                g["name"], g["vendor"], g["free"] // 2 ** 20,
+                g["total"] // 2 ** 20, ", %d%% busy" % g["busy"]
+                if g["busy"] is not None else "")
+        rep["computer"].append(("GPU %s" % tag, OK, text))
     du = shutil.disk_usage(root)
     free_gib = du.free / 2 ** 30
     rep["computer"].append(("disk", WARN if free_gib < 5 else OK,

@@ -190,8 +190,9 @@ answer while rules are given. The rules hold for that command only.
   for `ollama` and `openai`. Its rate and breaker are shown. `--local`
   skips addresses not on this computer;
 - each server's health and process;
-- the GPUs from `nvidia-smi`, the project disk's free space (`warn` under
-  5 GiB), and Python;
+- the GPUs from `nvidia-smi`, and AMD and Intel GPUs from
+  `/sys/class/drm` (as `GPU A0`, `GPU I0`); the project disk's free space
+  (`warn` under 5 GiB); and Python;
 - the libraries of the nine layers that can be imported, with versions.
 
 It exits 1 when a line is `FAIL`.
@@ -1064,7 +1065,8 @@ plan; `--run` executes it.
     and `fan*` (RPM), plus RAPL package power from two `energy_uj`
     readings 0.5 s apart.
   - `gpus`: from `nvidia-smi`: temperature, power and its limit, SM clock
-    and its maximum, fan and use.
+    and its maximum, fan and use; then AMD and Intel GPUs from
+    `/sys/class/drm` with their temperature, power and use where shown.
   - `warnings`: a temperature within 5 °C of its critical or high limit; a
     GPU at 85 °C or more; a GPU drawing 97% or more of its power limit.
   - `notes`: what could not be read.
@@ -1081,6 +1083,75 @@ plan; `--run` executes it.
     layers, the KV heads, the head size and the context.
   - `fit`: the GPUs with enough free memory alone, and the smallest k for
     which the k GPUs with the most free memory each hold total/k + 512 MiB.
+- **GPUs.** NVIDIA GPUs come from `nvidia-smi --query-gpu=index,name,
+  memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu,
+  power.draw,power.limit,pci.bus_id`, with the NUMA node from
+  `/sys/bus/pci/devices/ADDR/numa_node`. AMD (`0x1002`) and Intel (`0x8086`)
+  GPUs come from `/sys/class/drm/cardN/device`:
+  - `mem_info_vram_total` and `mem_info_vram_used`, `gpu_busy_percent` and
+    `numa_node`;
+  - `hwmon*/temp1_input` and `power1_average`;
+  - a name from `pci.ids` when installed.
+
+  They are indexed per maker in PCI order, which is the order ROCm and
+  Level Zero usually number them. The variable that selects them is
+  `CUDA_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES` or `ZE_AFFINITY_MASK`.
+- `plan NAME (--params N | --arch REF) [model options] [--strategy S]
+  [--preserve-cores N] [--gpus LIST --cores LIST] [--save] [--run]
+  [--json] [-- COMMAND]`: `tawjih.plan.v1`. It uses the GPUs whose free
+  memory is known, per maker, never mixing makers.
+  - Order of the GPUs, by strategy:
+    - `balanced` and `memory-priority`: free memory, descending;
+    - `gpu-priority` and `performance-priority`: use, then free memory;
+    - `energy-efficient`: power drawn, then free memory.
+  - The set is the smallest prefix whose GPUs each hold total/k + 512 MiB
+    (`vram`'s estimate), and the maker with the smallest such set wins.
+    `performance-priority` takes only k that are powers of two.
+    `memory-priority` adds one GPU when under 10% of the first GPU's free
+    memory would be left. `cpu-priority` takes no GPU.
+  - With no set, the plan is on the processor when RAM available holds the
+    total (for every strategy but `gpu-priority` and
+    `performance-priority`); else it is not feasible.
+  - NUMA node: the one all chosen GPUs report, else the first node when
+    there are several. Cores: that node's CPUs (or all of them), less the
+    lowest `--preserve-cores`. `OMP_NUM_THREADS` is the number of cores.
+  - `--save` writes `hardware/plans/NAME.json`. An earlier one becomes
+    `NAME.previous.json`. With a command, `NAME.sh` or `NAME.ps1` exports
+    the variables and binds the cores.
+  - `--run` needs `allow_code`, and `allow_hardware_control` when fewer
+    cores than the machine's are bound. It is noted in history.
+- `bench NAME [--try SPEC ...] [--repeat N] [--warmup N] [--timeout S]
+  [--run] [--json] -- COMMAND`; `bench NAME --approve RUN [--candidate
+  LABEL]`.
+  - SPEC is `KEY=VALUE` words: `cores=`, `numa=`, `gpus=` (the maker's
+    selecting variable), `threads=` (`OMP_NUM_THREADS` and
+    `MKL_NUM_THREADS`), `label=`, or an upper-case variable name.
+  - The baseline runs the command as it is. Warm-ups run first and are not
+    counted; then each repetition runs every candidate once, in order.
+  - A run records its seconds, exit code, `ru_maxrss` from `wait4`
+    (POSIX), RAPL joules (when `energy_uj` is readable) and the highest
+    hwmon temperature after it.
+  - Summary: median, p95, mean, stdev, min and max of the passing runs,
+    failures, the highest temperature, the median joules and the peak
+    memory.
+  - A candidate holds when it had no failures, `--repeat` ≥ 3, speedup
+    (baseline median / its median) ≥ 1.03, its p95 < the baseline's
+    median, and no run came within 5 °C of the lowest hwmon limit. The
+    winner is the holding candidate with the largest speedup.
+  - Records: `hardware/bench/NAME-STAMP.json` (`tawjih.bench.v1`) and
+    `.md`. `--run` needs `allow_code`, and `allow_hardware_control` with
+    `cores=` or `numa=`.
+  - `--approve` writes the candidate's variables, cores and node to
+    `hardware/plans/NAME.json` (an earlier one becomes
+    `NAME.previous.json`), marks the run `approved` and notes it. It never
+    changes a system setting.
+- `report inventory|sensors|bench|plans|audit [--format md|csv|json]
+  [-o FILE] [--run-id RUN]`:
+  - `audit`: the `hw ...` entries of `history/servers-*.jsonl`;
+  - `bench`: the latest run unless `--run-id` names one.
+
+  CSV columns are the union of the rows' keys. Lists and objects are
+  written as text.
 
 ## Routing
 
@@ -1206,6 +1277,84 @@ read the traces.
   run's baseline. Then `stage_change(..., "instructions", text, why)`
   writes `stage/ID.instructions.json`, and `stage --apply` writes the file.
 
+## Reports
+
+`tawjih report KIND [--run RUN] [--path NAME] [--since DATE | --days N]
+[--only KINDS] [--format md|json|csv|html] [-o FILE]` (`تقرير`); `report
+compare RUN RUN`; `report events` (JSON lines).
+
+- **Events.** Each record becomes one or more events of the shape
+  `tawjih.event.v1`: `time`, `epoch` (to order events in the same second),
+  `kind`, `name`, `status`, `by` (a name), `ref` (the run or record id),
+  `files` (file ids), `seconds`, `calls`, `tokens_in`, `tokens_out`,
+  `provider`, `model`, `error`, `source` (the record's path) and `details`.
+- **Kinds of event and their record:**
+  - `run` and one `step` per step: `history/production-ID.json`. A step's
+    details hold its number, title, tree, `from` (the files it received
+    from), cached, stale and `machine_sha`.
+  - `eval`: `runs/eval-*.json`, `passed` when every case passed.
+  - `version`: `history/ID-STAMP.md`.
+  - `server`, and `hardware` for `hw ...` actions: `history/servers-*.jsonl`.
+  - `mcp`: `history/mcp-*.jsonl`.
+  - `provider-test`: `runs/provider-tests.jsonl`.
+  - `agent`: `history/agents/`.
+  - `optimize`: `history/optimize/`.
+  - `server-bench`: `history/bench-*.json`.
+  - `bench`, `plan` and `build`: `hardware/bench/`, `hardware/plans/` and
+    `hardware/builds/*/build.json`.
+  - `release`: the `release.json` inside `releases/*.zip`.
+  - `job`: `models/jobs/*/job.json`.
+  - `staged`: `stage/`.
+
+  Unreadable records are skipped. Events are ordered by time, then epoch.
+- **Runs** are named by id, by a path's name (its last run), or `last`.
+  `--run` goes with `flow` (that run's steps), `errors`, `history` and `ai`
+  (that run's events only), and `compare`.
+- **The reports:**
+  - `project`: counts of files, trees, files with a machine side, paths,
+    runs and failed runs; events by kind.
+  - `flow`: each path's runs, and how many times an output went from file
+    A to file B (and failed there).
+  - `deps`:
+    - each path's files and trees;
+    - files with a machine side that no path uses;
+    - files in a path with no machine side;
+    - the ends of paths (files whose output goes nowhere further);
+    - links between files;
+    - `check`'s errors and warnings.
+  - `build`: `hw compile` builds; releases (files, bytes, digest, version);
+    runtime jobs.
+  - `hardware`: `bench`, `plan`, `hw` and `server-bench` events; and each
+    file's step times across runs (median, maximum).
+  - `ai`:
+    - per provider and model: calls, tokens, seconds, cached steps;
+    - `where`: `local` or `cloud`, as `route` decides;
+    - cost from `prices.json`;
+    - each path's latest evaluation;
+    - agent, optimize, provider-test and mcp events.
+  - `errors`: failed runs, steps, jobs and provider tests; evaluations with
+    a failed case; mcp calls whose status is not ok; `check`'s problems.
+  - `history`: every event but steps (`--only` filters by kind).
+  - `full`: all of the above.
+  - `compare`:
+    - the conditions of both runs (path, input sha, provider, model,
+      version, resumed, status, seconds, calls, tokens, cached steps), each
+      marked same or not;
+    - each step side by side, with its machine side `same` or `changed`;
+    - notes naming what differs.
+
+    The two must be different runs.
+- **Output.** Markdown, HTML, JSON and CSV start from the same sections. A
+  CSV with several tables gets a `section` column. Markdown and HTML start
+  with when and from what the report was made. A report writes only the
+  file `-o` names.
+- **In `do`:**
+  - `REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file]`, where FOR
+    `project` (`المشروع`) means the whole project;
+  - `REPORT COMPARE run run`;
+  - `last_run`, `آخر` and `الأخير` mean `last`;
+  - `FORMAT PDF` is refused, pointing to HTML.
+
 ## Clusters and fleets
 
 `tawjih k8s ACTION [NAME]` (`عنقود`) and `tawjih ansible ACTION NAME`
@@ -1310,7 +1459,10 @@ asked at most every 5 seconds, and the CPU, memory and GPU memory of its
 process group: it and what it started), and each GPU's model, use and
 memory from `nvidia-smi` (its use beside the cores as GPU0, GPU1, …; its
 memory as VRAM0, VRAM1, … with what is free, red under `--min-free` MiB, default 8000; the GPUs at or above
-it are those `--gpus auto` could take). It writes nothing unless a key
+it are those `--gpus auto` could take). AMD and Intel GPUs from
+`/sys/class/drm` follow, tagged A0, A1 … and I0, I1 … (GPUA0, VRAMA0).
+Their use is `—` and their memory "not shown" where the driver does not
+show it. They are never counted as free for `--gpus auto`. It writes nothing unless a key
 asks: on a chosen server `s` starts it, `x` stops and `r` restarts it
 (each pressed twice), `t` reads `KEY=VALUE ...` on the last line and tunes
 it as `server tune`, `f` empties SGLang's cache (`POST /flush_cache`), `d`

@@ -342,7 +342,7 @@ python tawjih.py generate review --accept
 
 ## الشاشة الرئيسية
 
-يعرض `tawjih.py` وحده، أو `tawjih.py home`، شعار النبتة، والمشروع في هذا المجلد في لمحة (الملفات، المسارات، المزوّد الافتراضي، السياسة)، والأوامر الرئيسية كبطاقات. يشرح `tawjih.py home TOPIC` موضوعاً واحداً: start وfiles وpaths وcontracts وproviders وsafety وmcp وarch وagents وtop وservers وlangfuse وtraining. تظهر الألوان في الطرفيات التي تعرضها (Windows Terminal ومعظم طرفيات لينكس وماك)؛ ويوقفها `NO_COLOR`. الشاشة بالإنجليزية لأن الطرفيات لا تعرض النصوص من اليمين إلى اليسار بشكل موثوق.
+يعرض `tawjih.py` وحده، أو `tawjih.py home`، شعار النبتة، والمشروع في هذا المجلد في لمحة (الملفات، المسارات، المزوّد الافتراضي، السياسة)، والأوامر الرئيسية كبطاقات. يشرح `tawjih.py home TOPIC` موضوعاً واحداً: start وfiles وpaths وcontracts وproviders وsafety وmcp وarch وagents وhardware وtop وservers وlangfuse وtraining. تظهر الألوان في الطرفيات التي تعرضها (Windows Terminal ومعظم طرفيات لينكس وماك)؛ ويوقفها `NO_COLOR`. الشاشة بالإنجليزية لأن الطرفيات لا تعرض النصوص من اليمين إلى اليسار بشكل موثوق.
 
 [صورة الشاشة الرئيسية.](docs/screenshots.md#home-screen--الشاشة-الرئيسية)
 
@@ -433,9 +433,10 @@ tawjih dashboard --interval 5     # التحديث كل 5 ثوانٍ
 | `mcp [--allow-write] [--allow-run --backend B [--model M]] [--allow-code] [--human-approval always\|run\|never]` | خادم MCP لمساعدي الذكاء الاصطناعي على هذا المشروع (انظر [مساعدو الذكاء الاصطناعي](#مساعدو-الذكاء-الاصطناعي-خادم-mcp)) |
 | `provider list\|add\|set\|policy\|rm\|default\|fallback\|test\|breaker [NAME] ...` | مزوّدون مسمّون (`set` يعدّل مزوّداً موجوداً)، إعادات المحاولة، حدود المعدّل (`--rate`)، القواطع (`--breaker`) وسلاسل البدائل؛ انظر [مزوّدو الذكاء الاصطناعي](#مزوّدو-الذكاء-الاصطناعي) |
 | `health [--local] [--json]` | تقرير واحد: السياسة، كل مزوّد (مفتاح، جواب، قاطع)، كل خادم نماذج، وحدات GPU، القرص، المكتبات المثبّتة |
-| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram` | عتاد هذا الجهاز لملفات المشروع، بخطة في `hardware/` أولاً؛ والبرامج الثابتة والحساسات وذاكرة GPU التي يحتاجها نموذج، قراءةً فقط (انظر «العتاد والتوجيه والوكلاء») |
+| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | عتاد هذا الجهاز لملفات المشروع، بخطة في `hardware/` أولاً؛ والبرامج الثابتة والحساسات وذاكرة GPU التي يحتاجها نموذج، قراءةً فقط (انظر «العتاد والتوجيه والوكلاء») |
 | `route explain\|status\|trip\|reset` | مزوّد الملف بحسب عمله وخصوصيته والسياسة والقواطع |
 | `agent run\|list\|show` | وكيل محدود يقترح تغييرات للمراجعة ولا يكتب ملفاً |
+| `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | تقارير من كل ما سجّله توجيه؛ انظر [التقارير](#التقارير-report) |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | صيغ أخرى لتعليمات ملف تُقاس على حالات، والفائزة تُجهَّز للمراجعة؛ انظر [تحسين تعليمات ملف](#تحسين-تعليمات-ملف-optimize) |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | خادم نماذج على Kubernetes (عبر kubectl) أو كخدمة systemd على أجهزتك (عبر ansible-playbook)؛ التغييرات تحتاج `--yes`؛ انظر [على عنقود أو على أجهزتك](#على-عنقود-أو-على-أجهزتك-k8s-و-ansible) |
 | `runtime list\|add\|rm\|default\|check\|jobs\|status\|logs\|cancel\|collect` | أين تعمل المهام الطويلة، ومهام المشروع؛ انظر [بيئات التنفيذ](#بيئات-التنفيذ-أين-تعمل-المهام) |
@@ -569,6 +570,58 @@ tawjih.py optimize list
 
 و`tawjihlib.optimize` هو المحرك تحته للاستعمال من بايثون: يقيس `run_optimization` المرشحين بدالة تعطيها له، ويكتب `save_run_artifacts` سجلَّي JSON وMarkdown، ويعرض `launch_offline_viewer` تشغيلاً في نافذة لينكس (GTK، وإلا Tkinter). أما `apply_approval_decision` فيه فيكتب الملف المعطى له مباشرة عند `APPROVE` أو `اعتمد` أو `موافق`؛ ولا يستعمله `tawjih optimize`، بل يجهّز بدلاً من ذلك.
 
+## التقارير: `report`
+
+يحتفظ توجيه بسجل لملفاته ومساراته وأحداثه في عدة أماكن، لكلٍّ منها شكله:
+- تشغيلات المسارات وكل خطوة: `history/production-*.json`؛
+- التقييمات: `runs/eval-*.json`؛
+- النسخ السابقة من الملفات: `history/ID-STAMP.md`؛
+- الخوادم وأفعال العتاد: `history/servers-*.jsonl`؛
+- استدعاءات المساعدين: `history/mcp-*.jsonl`؛
+- الوكلاء والتحسين وقياس الخوادم: `history/agents/` و`history/optimize/`
+  و`history/bench-*.json`؛
+- قياسات العتاد وخططه وبناؤه: `hardware/`؛
+- الإصدارات ومهام بيئات التنفيذ والتغييرات المجهّزة: `releases/` و`models/jobs/`
+  و`stage/`؛
+- اختبارات المزوّدين: `runs/provider-tests.jsonl`.
+
+يقرؤها `tawjih report` (`تقرير`) كلها كما هي، في قائمة واحدة من الأحداث بشكل واحد
+(`tawjih.event.v1`: الوقت، والنوع، والاسم، والحالة، ومن قام به، والتشغيل،
+والملفات، والثواني، والاستدعاءات، والرموز، والمزوّد، والنموذج، والخطأ، والسجل الذي
+جاء منه). ويبني تقاريره من هذه القائمة ومن ملفات المشروع ومساراته. لا يُجمع شيء
+مرتين، ولا يكتب التقرير شيئاً في المشروع: يذهب إلى الشاشة، أو إلى الملف الذي
+يسمّيه `-o`.
+
+```
+tawjih.py report project                         # الملفات والأشجار والمسارات والتشغيلات والأحداث بأنواعها
+tawjih.py report flow                            # تشغيلات كل مسار، والمخرجات المنقولة بين الملفات
+tawjih.py report flow --run last                 # تشغيل واحد خطوة خطوة: من أي الملفات، والحالة، والزمن، والمزوّد
+tawjih.py report deps                            # المسارات وملفاتها، والملفات التي لا يستعملها مسار، ونهايات المسارات، وcheck
+tawjih.py report build                           # بناء hw compile، والإصدارات (الملفات والحجم والبصمة)، والمهام
+tawjih.py report hardware                        # bench والخطط وأفعال hw، وزمن خطوات كل ملف
+tawjih.py report ai                              # الاستدعاءات والرموز والزمن والكلفة لكل مزوّد ونموذج، والتقييمات
+tawjih.py report errors --run last               # التشغيلات والخطوات والحالات والمهام والاستدعاءات الفاشلة، ومشكلات check
+tawjih.py report history --since 2026-12-01      # كل الأحداث من الأقدم (--only run,eval,version ...)
+tawjih.py report full --format html -o report.html
+tawjih.py report compare p1-20261214-101941 last # تشغيلان: الظروف أولاً، ثم كل خطوة
+tawjih.py report events > events.jsonl           # الأحداث الموحّدة نفسها، كائن JSON في كل سطر
+```
+
+- يُسمّى التشغيل بمعرّفه (كما في `history/production-ID.json`)، أو باسم مسار
+  لآخر تشغيل له، أو بـ`last`.
+- يعرض `compare` أولاً ظروف التشغيلين: المدخل، والمزوّد، والنموذج، وإصدار توجيه،
+  والوجه الآلي لكل ملف. ويقول متى تختلف، لأن التشغيلين حينها ليسا العمل نفسه.
+- الصيغ: `md` و`json` و`csv` (جدول واحد؛ ومع عدة جداول عمود `section`) و`html`
+  (اطبعه PDF من المتصفح).
+- يذكر كل تقرير مما بُني ومتى. الأزمنة والرموز كما سُجّلت، وخطط العتاد معلَّمة
+  بأنها تقديرات.
+
+والأمر نفسه عبارةَ إدارة: `REPORT KIND [FOR path] [FROM run] [FORMAT
+md|json|csv|html] [TO file]`، و`REPORT COMPARE run run`. وبالعربية: تقرير،
+مع عن ومن وبصيغة وإلى. والأنواع: PROJECT وROUTES وDEPENDENCIES وBUILD وHARDWARE
+وAI وERRORS وHISTORY وFULL (مشروع، مسارات، اعتماديات، بناء، عتاد، ذكاء، أخطاء، سجل،
+شامل). و`FROM last_run` أو `من آخر` هو آخر تشغيل.
+
 ## عبارات الإدارة: `do`
 
 يمكن كتابة عدة عمليات على الملفات كعبارات، بالإنجليزية أو العربية، وتشغيلها بالترتيب. يترجم `do` كل واحدة إلى أمر البرنامج الخاص به ويعرض القائمة؛ لا يعمل شيء دون `--run`.
@@ -588,6 +641,7 @@ python tawjih.py do --file ops.txt --run
 | `CHECK [ref]` (افحص) | `check` |
 | `GC` (نظّف) | `gc` |
 | `PATH name statements` (مسار) | `path`: الباقي هو لغة المسار، مع `,` بين عباراتها |
+| `REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file]` (تقرير، عن، من، بصيغة، إلى) | `report`؛ انظر [التقارير](#التقارير-report) |
 
 تُفصل العبارات بسطر جديد، أو `/`، أو `;` أو `؛`؛ السطر الذي يبدأ بـ `#` هو تعليق. تُفحص كل عبارة قبل تشغيل أي منها، وأول فشل يوقف البقية. لا يزيل `DELETE` و`GC` و`MERGE` شيئاً دون `--yes`. تُقرأ الأرقام عند تشغيل كل عبارة، لذا بعد `MOVE` قد تسمّي ملفات أخرى: في السكربتات استعمل المعرّفات أو الأسماء المستعارة. هذه الكلمات ليست من كلمات لغة المسار، فتبقى `في` و`من` حرّة هناك.
 
@@ -1094,6 +1148,10 @@ tawjih.py hw bios                                # قراءة البرامج ا�
 tawjih.py hw sensors                             # الحرارة والطاقة والمراوح، والبطاقات
 tawjih.py hw vram --params 8B --context 8192 --layers 32 --kv-heads 8 --head-dim 128
 tawjih.py hw vram 1.4 --precision int4           # ملف معمارية، وعلى أي البطاقات يتسع
+tawjih.py hw plan chat --arch 1.4 --strategy energy-efficient --save -- python3 serve.py
+tawjih.py hw bench gen --try "threads=4" --try "cores=0-7 numa=0" --repeat 5 --run -- python3 gen.py
+tawjih.py hw bench gen --approve gen-20261214-101500   # حفظ إعدادات الفائز
+tawjih.py hw report inventory --format md -o hw.md   # وأيضاً sensors وbench وplans وaudit؛ csv وjson
 
 tawjih.py route explain 1.2                      # أي مزوّد، ولماذا لا الآخرون
 tawjih.py route explain 1.2 --apply --yes        # كتابته model: للملف
@@ -1131,6 +1189,41 @@ tawjih.py stage --show                           # ما اقترحه الوكي�
     ويطبع الافتراضات، ويقول على أي البطاقات يتسع الآن، أو على كم بطاقة مع
     `--tp`. إنه تقدير: `--train` يحسب 16 بايتاً لكل معامل لـAdam ولا يحسب
     activations.
+- **بطاقات كل الصانعين.** بطاقات NVIDIA تُقرأ عبر `nvidia-smi`. وبطاقات AMD
+  وIntel تُقرأ من النواة (`/sys/class/drm`)، ويسمّيها `pci.ids` إن كان مثبّتاً.
+  يعرض amdgpu الذاكرة والاستخدام والحرارة والطاقة؛ أما تعريفات Intel فكثيراً
+  ما لا تعرض استخدام الذاكرة، فتُترك تلك البطاقة خارج الخطط. ويعرضها كلها
+  `probe` و`sensors` و`vram` و`plan` و`top` و`dashboard` و`health`. تحتفظ بطاقات
+  NVIDIA بأرقامها (GPU0 وVRAM0)، وتظهر بطاقات AMD بـA0 وA1 … وIntel بـI0 …،
+  كي لا تُحسب أبداً من أرقام `CUDA_VISIBLE_DEVICES`. و"free for auto" لا يعدّ
+  إلا بطاقات NVIDIA، لأن `--gpus auto` يسأل `nvidia-smi`.
+- **`hw plan`** يضع نموذجاً على هذا الجهاز: بطاقات من صانع واحد، وعقدة NUMA
+  التي تقع عليها وأنويتها، والمتغير الذي يختارها (`CUDA_VISIBLE_DEVICES` أو
+  `HIP_VISIBLE_DEVICES` أو `ZE_AFFINITY_MASK`). ومع كل اختيار سببه.
+  - الاستراتيجيات: `balanced` (أقل عدد من البطاقات ذات الذاكرة الحرة الأكبر)،
+    و`memory-priority` (بطاقة إضافية إن بقي أقل من 10%)، و`gpu-priority`،
+    و`performance-priority` (أقل البطاقات انشغالاً، بعدد من قوى الاثنين)،
+    و`energy-efficient` (أقلها سحباً للطاقة)، و`cpu-priority`، و`manual`
+    (`--gpus` و`--cores`).
+  - يُستعمل المعالج إن لم تتسع له أي مجموعة بطاقات واتسعت له الذاكرة.
+  - و`--preserve-cores` يترك أنوية للنظام (1).
+  - و`--save` يحفظ الخطة في `hardware/plans/NAME.json` مع مشغّل لأمر.
+    و`--run` يبدأ الأمر كذلك؛ ويحتاج `allow_code`، و`allow_hardware_control`
+    إن ربط أنوية.
+- **`hw bench`** يقيس أمراً واحداً بإعدادات مرشّحة مقابل الأساس. الإعدادات
+  هي `cores=` و`numa=` و`gpus=` و`threads=` وأي `VAR=value`.
+  - تتناوب التشغيلات بين المرشحين، فتقع الحرارة والأحمال الأخرى على الجميع
+    بالتساوي. ويسجّل كل تشغيل زمنه، وذروة الذاكرة (لينكس)، والطاقة من RAPL
+    إن أمكنت قراءتها، وأعلى حرارة بعده.
+  - لا يفوز مرشح إلا إذا نجحت كل تشغيلاته، وكانت ثلاثة على الأقل، وكان وسيطه
+    أقل بـ3% على الأقل، وبقيت تشغيلاته البطيئة (p95) تحت وسيط الأساس، ولم
+    يعمل قرب حد حرارة.
+  - يُحفظ السجل في `hardware/bench/` بصيغتي JSON وMarkdown.
+  - و`--approve RUN` يكتب إعدادات الفائز في `hardware/plans/NAME.json`،
+    ويحتفظ بالسابقة في `NAME.previous.json`. ولا يتغير شيء في النظام نفسه:
+    لا governor ولا أولوية ولا برامج ثابتة.
+- **`hw report`** يعطي `inventory` أو `sensors` أو `bench` أو `plans` أو
+  `audit` (كل `--run` وكل اعتماد، ومن قام به) بصيغة Markdown أو CSV أو JSON.
 - **`route`** يقدّر عمل الملف: الرموز التي سيرسلها، والوسمين `complex` أو
   `heavy`. ثم يُبقي كل مزوّد في `providers.json` أو يرفضه مع السبب:
   - الملف الموسوم `private` أو `local-only` أو `no-cloud` لا يذهب إلا إلى

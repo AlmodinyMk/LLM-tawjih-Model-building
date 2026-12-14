@@ -507,7 +507,7 @@ arXiv) publish their source; look for it before using a PDF.
 in this folder at a glance (files, paths, the default provider, the
 policy) and the main commands as cards. `tawjih.py home TOPIC` explains one
 topic: start, files, paths, contracts, providers, safety, mcp, arch,
-agents, top, servers, langfuse, training.
+agents, hardware, top, servers, langfuse, training.
 Colours appear on terminals that show them (Windows Terminal, most Linux
 and macOS terminals); `NO_COLOR` turns them off. The screen is in English,
 because terminals do not lay out right-to-left text reliably.
@@ -648,9 +648,10 @@ too (English by default; `--arabic` is the same as `--lang ar`).
 | `mcp [--allow-write] [--allow-run --backend B [--model M]] [--allow-code] [--human-approval always\|run\|never]` | an MCP server for AI assistants on this project (see [AI assistants](#ai-assistants-the-mcp-server)) |
 | `provider list\|add\|set\|policy\|rm\|default\|fallback\|test\|breaker [NAME] ...` | named providers (`set` changes one that exists), retries, rate limits (`--rate`), breakers (`--breaker`) and fallback chains; see [AI providers](#ai-providers) |
 | `health [--local] [--json]` | one report: the policy, each provider (key, answer, breaker), each model server, the GPUs, the disk, the installed libraries |
-| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
+| `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
+| `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | reports from everything Tawjih has recorded; see [Reports](#reports-report) |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | other wordings of a file's instructions measured on cases, the winner staged for review; see [Optimizing a file's instructions](#optimizing-a-files-instructions-optimize) |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | a model server on Kubernetes (through kubectl) or as a systemd service on your machines (through ansible-playbook); changes need `--yes`; see [On a cluster or on your own machines](#on-a-cluster-or-on-your-own-machines-k8s-and-ansible) |
 | `runtime list\|add\|rm\|default\|check\|jobs\|status\|logs\|cancel\|collect` | where long jobs run, and the project's jobs; see [Runtimes](#runtimes-where-jobs-run) |
@@ -863,6 +864,62 @@ Its `apply_approval_decision` writes the file it is given directly when
 told `APPROVE`, `اعتمد` or `موافق`; `tawjih optimize` does not use it, and
 stages instead.
 
+## Reports: `report`
+
+Tawjih keeps a record of its files, paths and events in several places,
+each in its own shape:
+- path runs and each step: `history/production-*.json`;
+- evaluations: `runs/eval-*.json`;
+- earlier versions of files: `history/ID-STAMP.md`;
+- servers and hardware actions: `history/servers-*.jsonl`;
+- assistants' calls: `history/mcp-*.jsonl`;
+- agents, optimizing and server benchmarks: `history/agents/`,
+  `history/optimize/`, `history/bench-*.json`;
+- hardware benches, plans and builds: `hardware/`;
+- releases, runtime jobs and staged changes: `releases/`, `models/jobs/`,
+  `stage/`;
+- provider tests: `runs/provider-tests.jsonl`.
+
+`tawjih report` (`تقرير`) reads them all as they are, into one list of
+events of a single shape (`tawjih.event.v1`: time, kind, name, status,
+who, the run, the files, seconds, calls, tokens, provider, model, error,
+the record it came from). It builds its reports from that list and from
+the project's files and paths. Nothing is collected twice, and a report
+writes nothing in the project: it goes to the screen, or to the file `-o`
+names.
+
+```
+tawjih.py report project                         # files, trees, paths, runs, events by kind
+tawjih.py report flow                            # each path's runs; outputs passed between files
+tawjih.py report flow --run last                 # one run step by step: from which files, status, time, provider
+tawjih.py report deps                            # paths and their files; files no path uses; ends of paths; check
+tawjih.py report build                           # hw compile builds, releases (files, size, digest), jobs
+tawjih.py report hardware                        # bench, plans, hw actions; each file's step times
+tawjih.py report ai                              # calls, tokens, time and cost by provider and model; evaluations
+tawjih.py report errors --run last               # failed runs, steps, cases, jobs, calls; check's problems
+tawjih.py report history --since 2026-12-01      # every event, oldest first (--only run,eval,version ...)
+tawjih.py report full --format html -o report.html
+tawjih.py report compare p1-20261214-101941 last # two runs: conditions, then each step
+tawjih.py report events > events.jsonl           # the unified events themselves, one JSON a line
+```
+
+- A run is named by its id (as in `history/production-ID.json`), by a
+  path's name for its last run, or by `last`.
+- `compare` first sets out the conditions of the two runs: input, provider,
+  model, Tawjih's version, and each file's machine side. It says when they
+  differ, because then the runs are not the same work.
+- Formats are `md`, `json`, `csv` (one table; with several, a `section`
+  column) and `html` (print it to PDF from a browser).
+- Every report says what it was built from, and when. Times and tokens are
+  as recorded; hardware plans are marked as estimates.
+
+The same, as management statements: `REPORT KIND [FOR path] [FROM run]
+[FORMAT md|json|csv|html] [TO file]`, and `REPORT COMPARE run run`. In
+Arabic: تقرير, with عن, من, بصيغة and إلى. The kinds are PROJECT, ROUTES,
+DEPENDENCIES, BUILD, HARDWARE, AI, ERRORS, HISTORY and FULL (مشروع،
+مسارات، اعتماديات، بناء، عتاد، ذكاء، أخطاء، سجل، شامل). `FROM last_run` or
+`من آخر` is the last run.
+
 ## Management statements: `do`
 
 Several file operations can be written as statements, in English or
@@ -884,6 +941,7 @@ python tawjih.py do --file ops.txt --run
 | `CHECK [ref]` (افحص) | `check` |
 | `GC` (نظّف) | `gc` |
 | `PATH name statements` (مسار) | `path`: the rest is the path language, with `,` between its statements |
+| `REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file]` (تقرير، عن، من، بصيغة، إلى) | `report`; see [Reports](#reports-report) |
 
 Statements are separated by a new line, `/`, `;` or `؛`; a line starting
 with `#` is a comment. Every statement is checked before any runs, and the
@@ -1739,6 +1797,10 @@ tawjih.py hw bios                                # the firmware read, and what e
 tawjih.py hw sensors                             # temperatures, power, fans; GPUs
 tawjih.py hw vram --params 8B --context 8192 --layers 32 --kv-heads 8 --head-dim 128
 tawjih.py hw vram 1.4 --precision int4           # an architecture file; which GPUs it fits on
+tawjih.py hw plan chat --arch 1.4 --strategy energy-efficient --save -- python3 serve.py
+tawjih.py hw bench gen --try "threads=4" --try "cores=0-7 numa=0" --repeat 5 --run -- python3 gen.py
+tawjih.py hw bench gen --approve gen-20261214-101500   # keep the winner's settings
+tawjih.py hw report inventory --format md -o hw.md   # also sensors, bench, plans, audit; csv, json
 
 tawjih.py route explain 1.2                      # which provider, and why the others not
 tawjih.py route explain 1.2 --apply --yes        # write it as the file's model:
@@ -1779,6 +1841,46 @@ tawjih.py stage --show                           # what the agent proposed
     which GPUs it fits on now, or over how many with `--tp`. It is an
     estimate: `--train` counts Adam's 16 bytes a parameter but not
     activations.
+- **GPUs of every maker.** NVIDIA GPUs are read through `nvidia-smi`. AMD
+  and Intel GPUs are read from the kernel (`/sys/class/drm`), with
+  `pci.ids` naming them when it is installed. amdgpu shows VRAM, use,
+  temperature and power; Intel's drivers often show no VRAM use, and such
+  a GPU is left out of plans. `probe`, `sensors`, `vram`, `plan`, `top`,
+  `dashboard` and `health` show them all. NVIDIA's keep their numbers
+  (GPU0, VRAM0); AMD's are A0, A1 ... and Intel's I0 ..., so that they are
+  never taken for the numbers `CUDA_VISIBLE_DEVICES` uses. "free for auto"
+  counts NVIDIA's only, since `--gpus auto` asks `nvidia-smi`.
+- **`hw plan`** places a model on this machine: GPUs of one maker, the
+  NUMA node they sit on and its cores, and the variable that selects them
+  (`CUDA_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES` or `ZE_AFFINITY_MASK`).
+  Each choice comes with its reason.
+  - Strategies: `balanced` (the fewest GPUs with the most free memory),
+    `memory-priority` (one more GPU when under 10% would be left),
+    `gpu-priority`, `performance-priority` (the idlest GPUs, a power of
+    two), `energy-efficient` (those drawing least power), `cpu-priority`
+    and `manual` (`--gpus`, `--cores`).
+  - The processor is used when no GPU set holds the model and RAM does.
+  - `--preserve-cores` leaves cores to the system (1).
+  - `--save` keeps the plan in `hardware/plans/NAME.json`, with a launcher
+    for a command. `--run` starts the command that way; it needs
+    `allow_code`, and `allow_hardware_control` when it binds cores.
+- **`hw bench`** measures one command under candidate settings against
+  the baseline. Settings are `cores=`, `numa=`, `gpus=`, `threads=` and
+  any `VAR=value`.
+  - Runs go round-robin, so heat and other load fall on all candidates
+    alike. Each run records its time, peak memory (Linux), energy from
+    RAPL when it can be read, and the highest temperature after it.
+  - A candidate wins only when every run passed, there were at least
+    three, its median is at least 3% lower, its slow runs (p95) stay
+    under the baseline's median, and it did not run near a temperature
+    limit.
+  - The record goes to `hardware/bench/` as JSON and Markdown.
+  - `--approve RUN` writes the winner's settings to
+    `hardware/plans/NAME.json` and keeps the earlier ones as
+    `NAME.previous.json`. Nothing on the system itself changes: no
+    governor, no priority, no firmware.
+- **`hw report`** gives `inventory`, `sensors`, `bench`, `plans` or
+  `audit` (each `--run` and approval, by whom) as Markdown, CSV or JSON.
 - **`route`** estimates the file's work: the tokens it would send, and the
   tags `complex` or `heavy`. Then it keeps or rejects each provider in
   `providers.json`, with its reason:
