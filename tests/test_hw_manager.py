@@ -333,6 +333,7 @@ class TestEveryMakerOnTheBoards(Base):
         self.assertIsNone(s["gpus"][2]["total_mib"])
         self.assertEqual(s["free_gpus"], [0])       # AMD's 0 is not CUDA's
 
+    @unittest.skipIf(os.name == "nt", "Windows has no /sys/class/drm")
     def test_health_lists_them(self):
         from unittest import mock
         import tawjihlib.health as health
@@ -342,8 +343,7 @@ class TestEveryMakerOnTheBoards(Base):
                  "total": None, "free": None, "used": None, "busy": None}
         with mock.patch.object(health, "read_drm_gpus",
                                lambda: [amd, intel]), \
-                mock.patch.object(health, "gpu_list", lambda: None), \
-                mock.patch.object(health.os, "name", "posix"):
+                mock.patch.object(health, "gpu_list", lambda: None):
             rep = health.report(self.dir, local_only=True)
         rows = {r[0]: r[2] for r in rep["computer"]}
         self.assertIn("20480 of 24576 MiB free, 37% busy", rows["GPU A0"])
