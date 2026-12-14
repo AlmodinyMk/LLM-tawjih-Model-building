@@ -133,6 +133,21 @@ CARDS = [
         ("--kind gemini", "Google", "provider add NAME --kind gemini",
          "Google's Gemini API, the key in GEMINI_API_KEY."),
     ]),
+    ("Hardware, routing and agents", False, [
+        ("hw probe", "hardware", "hw probe",
+         "This computer: CPU, instruction sets, NUMA, GPUs, compilers."),
+        ("hw compile", "build", "hw compile REF --mca",
+         "A file's code built for this CPU and timed with llvm-mca."),
+        ("route", "providers", "route explain REF",
+         "Which provider for a file, and why not the others."),
+        ("route trip", "breaker", "route trip NAME",
+         "Keep a provider out for a while; route reset lets it back."),
+        ("agent", "stage", "agent run TEXT --execute",
+         "Plans, reads files and stages changes; never writes one."),
+        ("optimize", "improve", "optimize run REF --cases FILE",
+         "Other wordings of a file's instructions, checked on held-out "
+         "cases."),
+    ]),
     ("Architectures and jobs", False, [
         ("arch", "design", "arch create TITLE --preset tiny",
          "A model architecture as a three-faced file: hypothesis, spec, "
@@ -246,6 +261,32 @@ TOPICS = {
          "--run\nParameter counts are exact; build makes the model with "
          "transformers, runs it forward and backward, and checks the "
          "count. arch rank compares them."),
+    ]),
+    "agents": ("Hardware, routing, agents and optimizing", [
+        ("This computer", "tawjih.py hw probe\n"
+         "tawjih.py hw route 1.2\n"
+         "The processor, its instruction sets, NUMA nodes, GPUs and "
+         "compilers, and what fits a file here. affinity, compile, mlir and "
+         "firmware write a plan under hardware/; --run carries it out, and "
+         "the policy must allow it (allow_hardware_control, "
+         "allow_firmware_update). Arabic: عتاد."),
+        ("Which provider", "tawjih.py route explain 1.2\n"
+         "tawjih.py route trip cloud\n"
+         "A provider for the file by its size, its private tags, the "
+         "policy's allow_network and open breakers, with the reason each "
+         "other one was left out. --apply --yes writes it as the file's "
+         "model:. Arabic: موجه."),
+        ("A bounded agent", "tawjih.py agent run \"Add a check to 1.2\" "
+         "--execute\n"
+         "A planner, an executor working in turns with five tools, and a "
+         "verifier. It stages what it proposes and never writes a file; "
+         "tawjih.py stage --apply is yours. The policy's max_agent_turns and "
+         "sandbox_isolation limit it. Arabic: وكيل."),
+        ("Better instructions", "tawjih.py optimize run 1.2 --cases "
+         "cases.jsonl --execute\n"
+         "Other wordings of the file's instructions measured on cases: "
+         "chosen on some, checked on cases held out. optimize approve "
+         "stages the winner for review. Arabic: تحسين."),
     ]),
     "top": ("Watching runs (top)", [
         ("The board", "tawjih top\nThe processor, memory, disk, network "

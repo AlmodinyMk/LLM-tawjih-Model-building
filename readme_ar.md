@@ -342,7 +342,7 @@ python tawjih.py generate review --accept
 
 ## الشاشة الرئيسية
 
-يعرض `tawjih.py` وحده، أو `tawjih.py home`، شعار النبتة، والمشروع في هذا المجلد في لمحة (الملفات، المسارات، المزوّد الافتراضي، السياسة)، والأوامر الرئيسية كبطاقات. يشرح `tawjih.py home TOPIC` موضوعاً واحداً: start وfiles وpaths وcontracts وproviders وsafety وmcp وtraining. تظهر الألوان في الطرفيات التي تعرضها (Windows Terminal ومعظم طرفيات لينكس وماك)؛ ويوقفها `NO_COLOR`. الشاشة بالإنجليزية لأن الطرفيات لا تعرض النصوص من اليمين إلى اليسار بشكل موثوق.
+يعرض `tawjih.py` وحده، أو `tawjih.py home`، شعار النبتة، والمشروع في هذا المجلد في لمحة (الملفات، المسارات، المزوّد الافتراضي، السياسة)، والأوامر الرئيسية كبطاقات. يشرح `tawjih.py home TOPIC` موضوعاً واحداً: start وfiles وpaths وcontracts وproviders وsafety وmcp وarch وagents وtop وservers وlangfuse وtraining. تظهر الألوان في الطرفيات التي تعرضها (Windows Terminal ومعظم طرفيات لينكس وماك)؛ ويوقفها `NO_COLOR`. الشاشة بالإنجليزية لأن الطرفيات لا تعرض النصوص من اليمين إلى اليسار بشكل موثوق.
 
 [صورة الشاشة الرئيسية.](docs/screenshots.md#home-screen--الشاشة-الرئيسية)
 
