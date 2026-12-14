@@ -59,6 +59,7 @@
   .chip.p { border-color: #bccdf3; color: var(--run); }
   .foot { display: flex; justify-content: space-between; color: var(--muted); font-size: 13.5px; margin-top: 4px; }
   .gov { background: #eef6ee; } .gov > .tag { color: #166534; }
+  .ops { background: #ecfeff; } .ops > .tag { color: #0e7490; }
   .train { background: #fdf2f8; } .train > .tag { color: #9d174d; }
   .s-e { background: #fdf2f8; border: 1px solid #f3c6dd; }
   .flow { font-size: 14px; line-height: 1.8; }
@@ -66,8 +67,8 @@
 </head>
 <body>
 <div class="page">
-  <h1>Tawjih — شكل البرنامج <span>توجيه أوامر الآلة · الإصدار 0.19.0</span></h1>
-  <div class="sub">المعرفة في أشجار من ملفات ثلاثية الوجوه، تُبنى منها لغة الآلة، وتُربط الملفات في مسارات تُنفَّذ خطوة خطوة، ويحفظ صدقَها التقييمُ والحوكمة وجسرُ تدريب اختياري</div>
+  <h1>Tawjih — شكل البرنامج <span>توجيه أوامر الآلة · الإصدار 0.20.0</span></h1>
+  <div class="sub">المعرفة في أشجار من ملفات ثلاثية الوجوه، تُبنى منها لغة الآلة، وتُربط الملفات في مسارات تُنفَّذ خطوة خطوة، ويحفظ صدقَها التقييمُ والحوكمة وجسرُ تدريب اختياري، ويعمل العتاد والتوجيه والوكلاء والتحسين تحت السياسة نفسها</div>
 
   <div class="layer ui">
     <div class="tag">الواجهات <small>كلها تعمل على المشروع نفسه</small></div>
@@ -148,7 +149,17 @@
       <div class="box"><b>التقييم <span class="en">eval</span></b>حالات من الأمثلة · نموذج حَكَم<div class="m"><span class="en">compare</span> مع سؤال النموذج مباشرة · <span class="en">baseline</span> · <span class="en">blame</span> · <span class="en">promote</span> · <span class="en">report</span></div></div>
       <div class="box"><b>التتبع <span class="en">trace</span></b><span class="en">--impact</span> قبل التعديل · <span class="en">--output</span> رجوعاً إلى الكتب<div class="m"><span class="en">dataset</span> مع بيان ببصمات SHA-256</div></div>
       <div class="box"><b>الإصدارات <span class="en">release</span></b>إنشاء · مقارنة · فحص · رجوع<div class="m"><span class="en">snapshot</span> · <span class="en">seal</span> / <span class="en">verify</span> (توقيع GnuPG اختياري)</div></div>
-      <div class="box"><b>الحماية</b><span class="en">lock</span> · <span class="en">review</span> · <span class="en">stage</span> · <span class="en">audit</span> · <span class="en">policy</span> (يضيّق فقط) · <span class="en">whoami</span> (من فعل ماذا)<div class="m"><span class="en">health</span> · <span class="en">doctor</span> / <span class="en">repair</span> · <span class="en">format</span> · <span class="en">gc</span> · <span class="en">archive</span></div></div>
+      <div class="box"><b>الحماية</b><span class="en">lock</span> · <span class="en">review</span> · <span class="en">stage</span> · <span class="en">audit</span> · <span class="en">policy</span> (يضيّق فقط: الكود، والشبكة، والعتاد، والبرامج الثابتة، والعزل، وأدوار الوكيل) · <span class="en">whoami</span> (من فعل ماذا)<div class="m"><span class="en">health</span> · <span class="en">doctor</span> / <span class="en">repair</span> · <span class="en">format</span> · <span class="en">gc</span> · <span class="en">archive</span></div></div>
+    </div>
+  </div>
+
+  <div class="layer ops">
+    <div class="tag">العتاد والتوجيه والوكلاء والتحسين <small>جديد في 0.20 · لا يتغير ملف ولا جهاز إلا إذا سمحت السياسة ووافق إنسان</small></div>
+    <div class="row" style="grid-template-columns: repeat(4, 1fr);">
+      <div class="box"><b>العتاد <span class="en">hw</span></b><span class="en">probe</span> المعالج وتعليماته وNUMA والبطاقات والمترجمات · <span class="en">route</span> مطابقة ملف لهذا الجهاز<div class="m"><span class="en">affinity</span> (الأنوية وNUMA) · <span class="en">compile</span> مع <span class="en">llvm-mca</span> · <span class="en">mlir</span> مع PJRT · <span class="en">firmware</span> (fwupd) · خطة في <span class="en">hardware/</span> ما لم يُعطَ <span class="en">--run</span></div></div>
+      <div class="box"><b>التوجيه <span class="en">route</span></b>أي مزوّد لملف، ولماذا لا الآخرون: حجم عمله، ووسوم الخصوصية، و<span class="en">allow_network</span>، والقواطع المفتوحة<div class="m"><span class="en">explain</span> · <span class="en">--apply --yes</span> يكتب <span class="en">model:</span> · <span class="en">status</span> · <span class="en">trip</span> · <span class="en">reset</span></div></div>
+      <div class="box"><b>الوكلاء <span class="en">agent</span></b>مخطِّط ← منفِّذ بأدوار ← مدقِّق · أدواته: السرد والقراءة والبحث والاقتراح والإنهاء<div class="m">يجهّز التغييرات ولا يكتبها · <span class="en">max_agent_turns</span> · <span class="en">sandbox_isolation</span> · يتوقف عند تكرار الاستدعاء · <span class="en">history/agents/</span></div></div>
+      <div class="box"><b>التحسين <span class="en">optimize</span></b>صيغ أخرى لتعليمات ملف تُقاس على حالات: يُختار على بعضها ويُتحقق على حالات محتجزة<div class="m">قيود الإخراج · أمثلة · إعادة كتابة من نموذج · صيغك أنت · <span class="en">approve</span> يجهّز الفائزة · <span class="en">history/optimize/</span></div></div>
     </div>
   </div>
 
@@ -162,16 +173,17 @@
 
   <div class="layer data">
     <div class="tag">المشروع على القرص <small>ملفات نصية عادية</small></div>
-    <div class="row" style="grid-template-columns: repeat(9, 1fr);">
+    <div class="row" style="grid-template-columns: repeat(10, 1fr);">
       <div class="box"><b class="en">files/</b>مجلد لكل ملف: وجوهه الثلاثة</div>
       <div class="box"><b class="en">paths/</b>المسارات والحالات وخطوط الأساس</div>
       <div class="box"><b class="en">library/</b>الكتب وتقارير الفلترة</div>
       <div class="box"><b class="en">cache/</b>أجوبة النموذج المحفوظة</div>
       <div class="box"><b class="en">runs/</b>السجلات والنتائج والتقييمات</div>
-      <div class="box"><b class="en">history/</b>توثيق التشغيل والنسخ السابقة</div>
+      <div class="box"><b class="en">history/</b>توثيق التشغيل والنسخ السابقة · <span class="en">agents/</span> <span class="en">optimize/</span></div>
       <div class="box"><b class="en">releases/</b>إصدارات مختومة · <span class="en">archive/</span> <span class="en">stage/</span> <span class="en">templates/</span></div>
       <div class="box"><b class="en">models/</b>المحوّلات وGGUF · <span class="en">datasets/</span></div>
       <div class="box"><b class="en">servers/</b>خوادم النماذج: العملية والسجل · <span class="en">servers.json</span></div>
+      <div class="box"><b class="en">hardware/</b>الملف التعريفي، والمشغّلات، والبناء، وMLIR، والمسارات</div>
     </div>
   </div>
 

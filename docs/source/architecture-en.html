@@ -59,6 +59,7 @@
   .chip.p { border-color: #bccdf3; color: var(--run); }
   .foot { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 4px; }
   .gov { background: #eef6ee; } .gov > .tag { color: #166534; }
+  .ops { background: #ecfeff; } .ops > .tag { color: #0e7490; }
   .train { background: #fdf2f8; } .train > .tag { color: #9d174d; }
   .s-e { background: #fdf2f8; border: 1px solid #f3c6dd; }
   .flow { font-size: 13.5px; line-height: 1.6; }
@@ -66,8 +67,8 @@
 </head>
 <body>
 <div class="page">
-  <h1>Tawjih — how the program is built <span>machine command directing · version 0.19.0</span></h1>
-  <div class="sub">Knowledge lives in trees of three-sided files; machine language is built from it; paths connect files and run them step by step; evaluation, governance and an optional training bridge keep it honest.</div>
+  <h1>Tawjih — how the program is built <span>machine command directing · version 0.20.0</span></h1>
+  <div class="sub">Knowledge lives in trees of three-sided files; machine language is built from it; paths connect files and run them step by step; evaluation, governance and an optional training bridge keep it honest; hardware, routing, bounded agents and optimizing work under the same policy.</div>
 
   <div class="layer ui">
     <div class="tag">Interfaces <small>all work on the same project</small></div>
@@ -148,7 +149,17 @@
       <div class="box"><b>Evaluation <span class="en">eval</span></b>cases from the examples · a judge model<div class="m"><span class="en">compare</span> with the model asked directly · <span class="en">baseline</span> · <span class="en">blame</span> · <span class="en">promote</span> · <span class="en">report</span></div></div>
       <div class="box"><b>Lineage <span class="en">trace</span></b><span class="en">--impact</span> before a change · <span class="en">--output</span> back to the books<div class="m"><span class="en">dataset</span> with a manifest of SHA-256 digests</div></div>
       <div class="box"><b>Releases <span class="en">release</span></b>create · diff · verify · rollback<div class="m"><span class="en">snapshot</span> · <span class="en">seal</span> / <span class="en">verify</span> (GnuPG optional)</div></div>
-      <div class="box"><b>Guards</b><span class="en">lock</span> · <span class="en">review</span> · <span class="en">stage</span> · <span class="en">audit</span> · <span class="en">policy</span> (restricts only) · <span class="en">whoami</span> (who did what)<div class="m"><span class="en">health</span> · <span class="en">doctor</span> / <span class="en">repair</span> · <span class="en">format</span> · <span class="en">gc</span> · <span class="en">archive</span></div></div>
+      <div class="box"><b>Guards</b><span class="en">lock</span> · <span class="en">review</span> · <span class="en">stage</span> · <span class="en">audit</span> · <span class="en">policy</span> (restricts only: code, network, hardware, firmware, isolation, agent turns) · <span class="en">whoami</span> (who did what)<div class="m"><span class="en">health</span> · <span class="en">doctor</span> / <span class="en">repair</span> · <span class="en">format</span> · <span class="en">gc</span> · <span class="en">archive</span></div></div>
+    </div>
+  </div>
+
+  <div class="layer ops">
+    <div class="tag">Hardware, routing, agents and optimizing <small>new in 0.20 · nothing changes a file or a machine unless the policy allows it and a person says so</small></div>
+    <div class="row" style="grid-template-columns: repeat(4, 1fr);">
+      <div class="box"><b>Hardware <span class="en">hw</span></b><span class="en">probe</span> CPU, instruction sets, NUMA, GPUs, compilers · <span class="en">route</span> a file to this machine<div class="m"><span class="en">affinity</span> (cores, NUMA) · <span class="en">compile</span> with <span class="en">llvm-mca</span> · <span class="en">mlir</span> with PJRT · <span class="en">firmware</span> (fwupd) · a plan in <span class="en">hardware/</span> unless <span class="en">--run</span></div></div>
+      <div class="box"><b>Routing <span class="en">route</span></b>which provider for a file, and why not the others: its work, private tags, <span class="en">allow_network</span>, open breakers<div class="m"><span class="en">explain</span> · <span class="en">--apply --yes</span> writes <span class="en">model:</span> · <span class="en">status</span> · <span class="en">trip</span> · <span class="en">reset</span></div></div>
+      <div class="box"><b>Agents <span class="en">agent</span></b>planner → executor in turns → verifier · tools: list, read, search, propose, finish<div class="m">stages changes, never writes · <span class="en">max_agent_turns</span> · <span class="en">sandbox_isolation</span> · stops on a repeated call · <span class="en">history/agents/</span></div></div>
+      <div class="box"><b>Optimizing <span class="en">optimize</span></b>other wordings of a file's instructions measured on cases: chosen on some, checked on held-out ones<div class="m">constraints · examples · a model's rewrites · yours · <span class="en">approve</span> stages the winner · <span class="en">history/optimize/</span></div></div>
     </div>
   </div>
 
@@ -162,16 +173,17 @@
 
   <div class="layer data">
     <div class="tag">The project on disk <small>plain text files</small></div>
-    <div class="row" style="grid-template-columns: repeat(9, 1fr);">
+    <div class="row" style="grid-template-columns: repeat(10, 1fr);">
       <div class="box"><b class="en">files/</b>a folder per file: its three faces</div>
       <div class="box"><b class="en">paths/</b>paths, cases, baselines</div>
       <div class="box"><b class="en">library/</b>books and filter reports</div>
       <div class="box"><b class="en">cache/</b>kept model answers</div>
       <div class="box"><b class="en">runs/</b>logs, results, evaluations</div>
-      <div class="box"><b class="en">history/</b>run records and earlier versions</div>
+      <div class="box"><b class="en">history/</b>run records, earlier versions · <span class="en">agents/</span> <span class="en">optimize/</span></div>
       <div class="box"><b class="en">releases/</b>sealed zips · <span class="en">archive/</span> <span class="en">stage/</span> <span class="en">templates/</span></div>
       <div class="box"><b class="en">models/</b>adapters, GGUF · <span class="en">datasets/</span></div>
       <div class="box"><b class="en">servers/</b>model servers: pid, log · <span class="en">servers.json</span></div>
+      <div class="box"><b class="en">hardware/</b>profile, launchers, builds, MLIR, routes</div>
     </div>
   </div>
 
