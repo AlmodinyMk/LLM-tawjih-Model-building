@@ -64,6 +64,7 @@ from .health import add_health_parser
 from .clusters import add_cluster_parsers
 from .hardware import add_hardware_parser
 from .agents import add_agent_parser
+from .optimizer import add_optimize_parser
 from .router import add_router_parser
 from .runtimes import KINDS as RUNTIME_KINDS, TEMPLATES as RUNTIME_TEMPLATES, cmd_runtime  # noqa: E501
 from .home import TOPICS, cmd_home
@@ -1233,6 +1234,7 @@ def build_parser():
     add_cluster_parsers(sub)
     add_hardware_parser(sub)
     add_agent_parser(sub)
+    add_optimize_parser(sub)
     add_router_parser(sub)
 
     s = sub.add_parser("provider", help="named providers (providers.json): "
