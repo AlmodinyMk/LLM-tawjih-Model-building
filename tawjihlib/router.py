@@ -59,9 +59,9 @@ class CircuitBreakerStore:
                 if isinstance(d, dict):
                     d.setdefault("providers", {})
                     return d
-            except ValueError as exc:
-                return {"providers": {}, "_load_error": str(exc)}
-        return {"providers": {}}
+          except (OSError, ValueError):
+            # Corrupt or unreadable circuit-breaker state falls back to a clean map.
+            return {"providers": {}}
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
