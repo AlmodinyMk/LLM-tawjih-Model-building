@@ -13,8 +13,9 @@ Anthropic provider. Python, standard library only; Linux and Windows.
 [العربية](readme_ar.md) · [Screenshots](docs/screenshots.md)
 
 > **Status: 0.20.0, experimental.** The test suite passes on Linux and Windows.
-> No real AI provider has been used with it yet, and the Linux desktop
-> windows (including the offline results viewer for `optimize`) have not been used by a person; see
+> No real AI provider, real GPU or real firmware has been used with it yet,
+> and the Linux desktop windows (including the offline results viewer for
+> `optimize`) have not been used by a person; see
 > [What is and is not verified](#what-is-and-is-not-verified).
 
 ## What it gives you
@@ -49,6 +50,22 @@ Anthropic provider. Python, standard library only; Linux and Windows.
   cases with known answers, chooses on some cases and checks on others it
   held out, and stages the winner for you to review: it never writes the
   file itself.
+- **Runs you can steer.** A running path can be paused, resumed, stopped
+  (and later resumed without redoing its finished steps), cancelled, or
+  told to skip a step, between its steps (`ctl`). `ps` shows every run,
+  job, server and schedule, and `run --from` starts a path again from one
+  step.
+- **One view of every record.** `report` reads everything Tawjih keeps
+  (runs and steps, evaluations, versions, servers, hardware, agents,
+  releases, jobs) into one list of events. It reports on flows,
+  dependencies, builds, hardware, AI use and errors, and compares two runs,
+  in Markdown, CSV, JSON or HTML.
+- **The machine it runs on.** `hw` reads the processor, memory, NVIDIA,
+  AMD and Intel GPUs, sensors and the firmware (explained, never written).
+  It estimates the GPU memory a model needs, places a model on GPUs, a NUMA
+  node and cores by a strategy, and measures settings against each other
+  before keeping one. `route` picks a provider per file, and `agent` stages
+  changes for review.
 
 **Who it is for:** engineers and researchers who direct a model through
 reviewed text, keep their knowledge organised, and need to check where a
@@ -263,6 +280,10 @@ options pass as they are (`--train-arg`, `--model-arg`, `--pass`, `--option`).
 [Cross-tree production](#cross-tree-production) ·
 [Contracts](#contracts-models-and-staleness) ·
 [Commands](#commands) ·
+[Controlling runs](#controlling-runs-ctl-ps---skip---from) ·
+[Reports](#reports-report) ·
+[Optimizing instructions](#optimizing-a-files-instructions-optimize) ·
+[Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) ·
 [AI providers](#ai-providers) ·
 [The project's policy](#the-projects-policy) ·
 [Failures, approval, privacy and cost](#failures-approval-privacy-and-cost) ·
@@ -1320,6 +1341,11 @@ installed TRL knows, and say what they left out.
 
 ## Hardware and compiler orchestration: `hw_orchestrator.py`
 
+Since 0.20 the same tool is built in as `tawjih hw` (see
+[Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent)),
+with `bios`, `sensors`, `vram`, `plan`, `bench` and `report` besides; the
+plugin is a thin program over it.
+
 `plugins/hw_orchestrator.py`, a separate program in `plugins/` following the
 same standard-library-only rule (in this repository, not in the PyPI
 package), connects a project's files and jobs to local hardware topology and
@@ -2040,8 +2066,10 @@ paths/    one .path file per path, and .proposed files from generate
 library/  deposited books and filter reports   (git-ignored)
 runs/     log, result and state of every run   (git-ignored)
 cache/    kept model answers, for --resume     (git-ignored)
-history/  production records, and previous
-          versions of edited files             (git-ignored)
+history/  production records, previous versions of edited
+          files, agents/ and optimize/ runs, servers-*.jsonl
+          (server and hw actions), mcp-*.jsonl, and live/
+          (running runs, and ctl's control-RUN.json) (git-ignored)
 index/    the semantic search index            (git-ignored)
 state.json  digests of the files as Tawjih last
           wrote them, for sync and status      (git-ignored)
@@ -2050,6 +2078,9 @@ providers.json  named providers, default, fallbacks (optional)
 tawjih.policy.json  the project's own limits      (optional)
 schemas/  JSON Schemas used by schema(NAME) contracts
 prices.json price per million tokens, for stats (optional)
+hardware/ hw's plans and records: profile.json, bios.json, sensors.json,
+          affinity/, builds/, mlir/, routes.json, plans/ (hw plan,
+          bench --approve), bench/ (hw bench runs)
 releases/ releases and snapshots (zip files)
 archive/  archived branches
 templates/ saved templates
@@ -2069,9 +2100,11 @@ The program itself is `tawjih.py`, which runs and imports the package
 Linux viewer, and human approval gate), `core` (file model, store, path
 language), `providers`, `tracing`, `engine` (code and path execution),
 `commands`, `library`, `manage`, `outputs`, `evaluate`, `governance`,
-`runtimes`, `arch`, `script`, `mcpserver`, `home`, `serving`, `monitor`
-(`top`), `dashboard`, `health`, `hardware` (`hw`), `router` (`route`),
-`agents` (`agent`), `optimizer` (`optimize`) and `cli`. Each module imports only from
+`runtimes`, `arch`, `script`, `mcpserver`, `home`, `sysinfo` (firmware,
+sensors, GPUs of every maker, GPU memory estimates), `serving`, `monitor`
+(`top`), `dashboard`, `health`, `hwplan` (placing and measuring),
+`hardware` (`hw`), `router` (`route`), `agents` (`agent`), `optimizer`
+(`optimize`), `reports` (`report`), `control` (`ctl`, `ps`) and `cli`. Each module imports only from
 the ones before it, and everything is reachable as `tawjih.NAME`. Keep the
 two together when you copy the program. In the repository, `tests/` holds
 the tests and `fuzz/` the fuzz targets.
@@ -2138,6 +2171,19 @@ project.
 - External providers receive whatever you send them: with `edit`, the file's
   sides and its ancestors' human sides; with `filter`, book passages and the
   tree's titles.
+- `ctl` acts between steps: a model call or a code step that has begun
+  finishes first. A run that stopped is resumed by its process ending and a
+  new one starting, with the finished steps carried over.
+- `report` knows only what Tawjih recorded. Each run's record keeps its
+  input in full, and the cache keeps prompts and answers.
+- `hw` reads AMD and Intel GPUs only where their drivers show the values
+  (Intel's often show no memory use). Windows gives temperatures only to
+  administrator tools. `hw vram` is an estimate, with its assumptions
+  printed; training activations are not counted. `hw bench` and `hw plan`
+  keep settings for launching a command; they change no system setting
+  (governor, priority, firmware). `hw bios` only reads.
+- PDF is not written: write HTML (`report --format html`) and print it from
+  a browser.
 
 ## What is and is not verified
 
@@ -2171,7 +2217,19 @@ the tests; no real cluster or fleet); since 0.19 the standalone hardware and
 compiler orchestrator (`plugins/hw_orchestrator.py`: `probe`, `affinity`,
 `compile` with `llvm-mca`, `mlir` with PJRT target configuration, and
 `route`), verified cross-platform in `tests/test_hw_orchestrator.py`; since
-0.20 `optimize` (in `tests/test_optimizer.py`, against a stand-in model
+0.20:
+`hw probe` and `hw compile --mca --run` with the real Clang 18 and
+`llvm-mca` on an Intel Xeon; `hw bios` and `hw sensors` against stand-in
+`/sys` trees and a stand-in Windows registry, and run on the CI machines
+(Linux and Windows) only to see that they do not fail; AMD and Intel GPUs
+from a stand-in `/sys/class/drm`; every `hw plan` strategy against
+stand-in GPUs; `hw bench` with a real command through approval and
+reports; `report` over every kind of record, checking that a report
+changes no file; run control with a real slow run in a second process
+(stopped and resumed with its finished steps carried, paused with nothing
+running meanwhile, cancelled, a step skipped), and by hand a run with three
+parallel steps against a slow model server; `route`, `agent` and
+`optimize` (in `tests/test_optimizer.py`, against a stand-in model
 and a stand-in provider: the split, the candidates, that the proposer never
 sees a held-out case, the recommendation, approval that stages and the
 refusals) and the engine `tawjihlib/optimize.py` underneath (in
@@ -2210,7 +2268,9 @@ large files, which it sends another way), vLLM serving and a Docker build, an ss
 (it was run against an ssh server on this one, on port 2222 through a
 `~/.ssh/config` alias: `train` with DoRA, `merge` and `arch build`, each
 sent, followed and collected), a real GPU, and any cloud
-service, multi-socket NUMA topologies, bare-metal `llvm-mca`/`mlir-opt`
+service, real firmware and sensors (`hw bios`, `hw sensors`), real AMD
+and Intel GPUs, `agent` with a real model, multi-socket NUMA topologies,
+bare-metal `llvm-mca`/`mlir-opt`
 toolchains, and physical GPU PJRT runtimes for `hw_orchestrator.py`
 (tested locally and against stand-ins), and the model servers' engines themselves (their command lines
 follow each engine's documentation). The four network backends, and the

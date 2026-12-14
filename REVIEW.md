@@ -17,7 +17,7 @@ Before freezing the specification for **`v1.0.0`** and submitting the software f
 
 ## 2. System Context & Current Verification Status
 
-To ensure transparent evaluation, reviewers should note the exact boundaries of what has and has not been verified in `v0.18.0`:
+To ensure transparent evaluation, reviewers should note the exact boundaries of what has and has not been verified in `v0.20.0`:
 
 - **Verified:**
   - Core file model, tree hierarchy (up to 6 levels), SHA-256 machine-side digesting, and staleness detection.
@@ -27,10 +27,17 @@ To ensure transparent evaluation, reviewers should note the exact boundaries of 
   - Since `v0.16.0`: identities in run, approval and review records (`whoami`); durable MCP runs with idempotency keys, tested with a real stdio client killed mid-run against a stand-in model held on a signal; `eval --repeat N --min-pass K`; the MoE router's load-balancing loss checked on a real Mixtral build.
   - Since `v0.17.0`: model servers (`tawjih server`: ten engines and any command, health, tuning, benchmarks), `batch` across servers, size conditions and a provider per step in paths, provider options with Ollama's `num_ctx`, the Gemini provider, training pass-through (`--train-arg`, `--model-arg`, `--gpus`, `script`), and the board of `top` with servers, GPU free memory, CPU and RAM, also as a native Tkinter window (`dashboard`, Arabic or English). Engines, `nvidia-smi` and `lmdeploy` were exercised against stand-ins only.
   - Since `v0.18.0`: provider rate limits (`--rate`) and circuit breakers (`--breaker`), injected failures to test them (`run --chaos`), one health report (`tawjih health`), and model servers on Kubernetes (`tawjih k8s`, through kubectl) or on your own machines (`tawjih ansible`, through ansible-playbook). The playbook was checked with ansible-core; neither tool was used on a real cluster or fleet.
+  - Since `v0.20.0`:
+    - **Hardware:** `tawjih hw` (probe, affinity, compile with `llvm-mca`, MLIR/PJRT, firmware updates through fwupd), with read-only firmware reading explained (`bios`), sensors, GPU-memory estimates (`vram`), placement by strategy (`plan`), settings measured round-robin against a baseline (`bench`), and reports. NVIDIA, AMD and Intel GPUs are read, also in `top`, `dashboard` and `health`.
+    - **Models and providers:** provider routing per file (`route`), a bounded agent that only stages changes (`agent`), and instruction optimisation on held-out cases (`optimize`).
+    - **Reports:** one view of every record (`report`, with run comparison).
+    - **Run control:** pause, resume, stop, cancel and skip between steps (`ctl`), with `ps`, `run --from`, `--skip` and `--input-from`.
+    - **How it was checked:** `hw probe` and `hw compile` ran with a real Clang 18 and `llvm-mca`. Firmware, sensors and AMD/Intel GPUs were checked against stand-in `/sys` trees and a stand-in Windows registry only. Run control was tested with a real run in a second process.
   - Every change is analysed with CodeQL, the path language, contracts, examples and redaction are fuzzed (ClusterFuzzLite with Atheris on pull requests, random inputs in the tests), and releases are signed with Sigstore.
 - **Not Yet Verified (Open Milestones for `v1.0.0`):**
   - End-to-end integration benchmarks against live commercial and local LLM providers (e.g., live Ollama instances, Google Gemini, Anthropic, OpenAI-compatible APIs) under non-deterministic generation variance.
   - Human usability and ergonomics testing of the experimental Linux desktop interface (`linux/`).
+  - `hw bios` and `hw sensors` on real firmware and sensors, real AMD, Intel and NVIDIA GPUs, and `agent` with a real model.
   - The optional training bridge (`plugins/neural_bridge.py`) on a real GPU, the ssh runtime against another computer, uploads to the real Hugging Face Hub, vLLM serving, and traces to a real Langfuse server (each was exercised only locally or against stand-ins).
 - **Explicit Non-Goals:**
   - `tawjih` is **not** designed for open-ended conversational chatbots, high-throughput vector RAG over millions of unstructured documents, or complex imperative agent loops where code-first frameworks (such as LangGraph or LlamaIndex) are better suited.
@@ -72,7 +79,7 @@ We specifically seek critical feedback across the following four questions:
 Reviewers can inspect the specification and run the local verification suite without external dependencies or API accounts:
 
 ```bash
-git clone [https://github.com/AlmodinyMk/LLM-tawjih-Model-building.git](https://github.com/AlmodinyMk/LLM-tawjih-Model-building.git)
+git clone https://github.com/AlmodinyMk/LLM-tawjih-Model-building.git
 cd LLM-tawjih-Model-building
 
 # 1. Inspect the formal specification and security model
