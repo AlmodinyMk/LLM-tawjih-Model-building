@@ -290,3 +290,80 @@ class TestHwCommands(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+MIB = 2 ** 20
+MIXED = [
+    {"index": 0, "name": "NVIDIA H100", "util": 40.0, "used": 1000 * MIB,
+     "total": 81920 * MIB, "free": 80920 * MIB, "vendor": "nvidia",
+     "tag": "0"},
+    {"index": 0, "name": "Navi 31 [Radeon RX 7900 XTX]", "util": 37.0,
+     "used": 4096 * MIB, "total": 24576 * MIB, "free": 20480 * MIB,
+     "vendor": "amd", "tag": "A0"},
+    {"index": 0, "name": "DG2 [Arc A770]", "util": None, "used": None,
+     "total": None, "free": None, "vendor": "intel", "tag": "I0"}]
+
+
+class TestEveryMakerOnTheBoards(Base):
+    def test_top_shows_amd_and_intel(self):
+        from tawjihlib.home import Paint
+        from tawjihlib.monitor import Project, System, render
+        from tawjihlib.commands import display_width
+        proj = Project(self.root)
+        s = System(self.root).sample()
+        s["gpu"] = [dict(g) for g in MIXED]
+        lines, _ = render(s, proj.snapshot(), proj.tree(), 130, 36, 0, None,
+                          2.0, Paint(None), True, "", min_free=8000)
+        for line in lines:
+            self.assertEqual(display_width(line), 130, line)
+        text = "\n".join(lines)
+        for tag in ("GPU0", "GPUA0", "GPUI0", "VRAM0", "VRAMA0", "VRAMI0"):
+            self.assertIn(tag, text)
+        self.assertIn("not shown by intel", text)
+        self.assertIn("free for auto: 0 ", text)       # NVIDIA's only
+
+    def test_dashboard_state(self):
+        from unittest import mock
+        from tawjihlib.dashboard import Board
+        with mock.patch("tawjihlib.monitor.System._gpus",
+                        lambda self, now: [dict(g) for g in MIXED]):
+            s = Board(self.root, min_free=8000).snapshot()["system"]
+        self.assertEqual([g["tag"] for g in s["gpus"]], ["0", "A0", "I0"])
+        self.assertEqual(s["gpus"][1]["free_mib"], 20480)
+        self.assertIsNone(s["gpus"][2]["total_mib"])
+        self.assertEqual(s["free_gpus"], [0])       # AMD's 0 is not CUDA's
+
+    def test_health_lists_them(self):
+        from unittest import mock
+        import tawjihlib.health as health
+        amd = {"index": 0, "vendor": "amd", "name": "Navi 31", "total":
+               24 * G, "free": 20 * G, "used": 4 * G, "busy": 37}
+        intel = {"index": 0, "vendor": "intel", "name": "Arc A770",
+                 "total": None, "free": None, "used": None, "busy": None}
+        with mock.patch.object(health, "read_drm_gpus",
+                               lambda: [amd, intel]), \
+                mock.patch.object(health, "gpu_list", lambda: None), \
+                mock.patch.object(health.os, "name", "posix"):
+            rep = health.report(self.dir, local_only=True)
+        rows = {r[0]: r[2] for r in rep["computer"]}
+        self.assertIn("20480 of 24576 MiB free, 37% busy", rows["GPU A0"])
+        self.assertIn("no memory use", rows["GPU I0"])
+        self.assertNotIn("GPU", [r[0] for r in rep["computer"]])
+
+    @unittest.skipIf(os.name == "nt", "a Linux /sys tree")
+    def test_other_gpus_tags(self):
+        from tawjihlib.monitor import other_gpus
+        with tempfile.TemporaryDirectory() as t:
+            dev = Path(t) / "dev"
+            dev.mkdir()
+            (dev / "vendor").write_text("0x1002\n")
+            (dev / "device").write_text("0x744c\n")
+            (dev / "mem_info_vram_total").write_text(str(8 * G))
+            (dev / "mem_info_vram_used").write_text(str(2 * G))
+            drm = Path(t) / "drm"
+            (drm / "card1").mkdir(parents=True)
+            (drm / "card1" / "device").symlink_to(dev)
+            got = other_gpus(str(drm))
+        self.assertEqual(got[0]["tag"], "A0")
+        self.assertEqual(got[0]["free"], 6 * G)
+        self.assertIsNone(got[0]["util"])

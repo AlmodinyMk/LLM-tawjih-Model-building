@@ -289,6 +289,8 @@ def collect_hardware_profile(root, deep=False, cpuinfo_path="/proc/cpuinfo",
 
     gpus = []
     for g in sample.get("gpu") or []:
+        if g.get("vendor", "nvidia") != "nvidia":
+            continue                    # AMD and Intel: read below
         gpus.append({
             "index": g["index"],
             "name": g["name"],

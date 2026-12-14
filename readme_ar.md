@@ -1138,9 +1138,11 @@ tawjih.py stage --show                           # ما اقترحه الوكي�
 - **بطاقات كل الصانعين.** بطاقات NVIDIA تُقرأ عبر `nvidia-smi`. وبطاقات AMD
   وIntel تُقرأ من النواة (`/sys/class/drm`)، ويسمّيها `pci.ids` إن كان مثبّتاً.
   يعرض amdgpu الذاكرة والاستخدام والحرارة والطاقة؛ أما تعريفات Intel فكثيراً
-  ما لا تعرض استخدام الذاكرة، فتُترك تلك البطاقة خارج الخطط. ويستعملها كلها
-  `probe` و`sensors` و`vram` و`plan`. أما `top` و`dashboard` فما زالا يعرضان
-  NVIDIA فقط.
+  ما لا تعرض استخدام الذاكرة، فتُترك تلك البطاقة خارج الخطط. ويعرضها كلها
+  `probe` و`sensors` و`vram` و`plan` و`top` و`dashboard` و`health`. تحتفظ بطاقات
+  NVIDIA بأرقامها (GPU0 وVRAM0)، وتظهر بطاقات AMD بـA0 وA1 … وIntel بـI0 …،
+  كي لا تُحسب أبداً من أرقام `CUDA_VISIBLE_DEVICES`. و"free for auto" لا يعدّ
+  إلا بطاقات NVIDIA، لأن `--gpus auto` يسأل `nvidia-smi`.
 - **`hw plan`** يضع نموذجاً على هذا الجهاز: بطاقات من صانع واحد، وعقدة NUMA
   التي تقع عليها وأنويتها، والمتغير الذي يختارها (`CUDA_VISIBLE_DEVICES` أو
   `HIP_VISIBLE_DEVICES` أو `ZE_AFFINITY_MASK`). ومع كل اختيار سببه.

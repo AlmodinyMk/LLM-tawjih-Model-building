@@ -1787,8 +1787,11 @@ tawjih.py stage --show                           # what the agent proposed
   and Intel GPUs are read from the kernel (`/sys/class/drm`), with
   `pci.ids` naming them when it is installed. amdgpu shows VRAM, use,
   temperature and power; Intel's drivers often show no VRAM use, and such
-  a GPU is left out of plans. `probe`, `sensors`, `vram` and `plan` use
-  them all. `top` and `dashboard` still show NVIDIA only.
+  a GPU is left out of plans. `probe`, `sensors`, `vram`, `plan`, `top`,
+  `dashboard` and `health` show them all. NVIDIA's keep their numbers
+  (GPU0, VRAM0); AMD's are A0, A1 ... and Intel's I0 ..., so that they are
+  never taken for the numbers `CUDA_VISIBLE_DEVICES` uses. "free for auto"
+  counts NVIDIA's only, since `--gpus auto` asks `nvidia-smi`.
 - **`hw plan`** places a model on this machine: GPUs of one maker, the
   NUMA node they sit on and its cores, and the variable that selects them
   (`CUDA_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES` or `ZE_AFFINITY_MASK`).

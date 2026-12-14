@@ -190,8 +190,9 @@ answer while rules are given. The rules hold for that command only.
   for `ollama` and `openai`. Its rate and breaker are shown. `--local`
   skips addresses not on this computer;
 - each server's health and process;
-- the GPUs from `nvidia-smi`, the project disk's free space (`warn` under
-  5 GiB), and Python;
+- the GPUs from `nvidia-smi`, and AMD and Intel GPUs from
+  `/sys/class/drm` (as `GPU A0`, `GPU I0`); the project disk's free space
+  (`warn` under 5 GiB); and Python;
 - the libraries of the nine layers that can be imported, with versions.
 
 It exits 1 when a line is `FAIL`.
@@ -1064,7 +1065,8 @@ plan; `--run` executes it.
     and `fan*` (RPM), plus RAPL package power from two `energy_uj`
     readings 0.5 s apart.
   - `gpus`: from `nvidia-smi`: temperature, power and its limit, SM clock
-    and its maximum, fan and use.
+    and its maximum, fan and use; then AMD and Intel GPUs from
+    `/sys/class/drm` with their temperature, power and use where shown.
   - `warnings`: a temperature within 5 °C of its critical or high limit; a
     GPU at 85 °C or more; a GPU drawing 97% or more of its power limit.
   - `notes`: what could not be read.
@@ -1379,7 +1381,10 @@ asked at most every 5 seconds, and the CPU, memory and GPU memory of its
 process group: it and what it started), and each GPU's model, use and
 memory from `nvidia-smi` (its use beside the cores as GPU0, GPU1, …; its
 memory as VRAM0, VRAM1, … with what is free, red under `--min-free` MiB, default 8000; the GPUs at or above
-it are those `--gpus auto` could take). It writes nothing unless a key
+it are those `--gpus auto` could take). AMD and Intel GPUs from
+`/sys/class/drm` follow, tagged A0, A1 … and I0, I1 … (GPUA0, VRAMA0).
+Their use is `—` and their memory "not shown" where the driver does not
+show it. They are never counted as free for `--gpus auto`. It writes nothing unless a key
 asks: on a chosen server `s` starts it, `x` stops and `r` restarts it
 (each pressed twice), `t` reads `KEY=VALUE ...` on the last line and tunes
 it as `server tune`, `f` empties SGLang's cache (`POST /flush_cache`), `d`

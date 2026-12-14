@@ -23,7 +23,7 @@ from pathlib import Path
 
 from .core import Store, die, who
 from .monitor import (
-    Project, System, gpu_model, server_action, server_use, watched,
+    Project, System, gpu_model, gpu_tag, server_action, server_use, watched,
 )
 
 LOG_LINES = 14
@@ -155,9 +155,12 @@ class Board:
             s = self.system.sample(watched(snap))
             procs = s.get("procs") or {}
             gpus = [{"index": g.get("index", i), "name": g["name"],
-                     "util": g["util"], "total_mib": round(g["total"] /
-                                                           2 ** 20),
-                     "used_mib": round(g["used"] / 2 ** 20),
+                     "vendor": g.get("vendor", "nvidia"),
+                     "tag": gpu_tag(g, i), "util": g["util"],
+                     "total_mib": round(g["total"] / 2 ** 20)
+                     if g.get("total") is not None else None,
+                     "used_mib": round(g["used"] / 2 ** 20)
+                     if g.get("used") is not None else None,
                      "free_mib": round(g["free"] / 2 ** 20)
                      if g.get("free") is not None else None}
                     for i, g in enumerate(s.get("gpu") or [])]
@@ -171,7 +174,8 @@ class Board:
                            "net": s.get("net"), "history": s.get("history"),
                            "gpus": gpus,
                            "free_gpus": [g["index"] for g in gpus
-                                         if g["free_mib"] is not None and
+                                         if g["vendor"] == "nvidia" and
+                                         g["free_mib"] is not None and
                                          g["free_mib"] >= self.min_free]},
                 "rows": [_row(r, procs) for r in snap["rows"]],
                 "files": _files(self.project.tree(), snap["stats"]),
@@ -857,7 +861,8 @@ class Window:
         y = 6
         kinds = {}
         for g in s.get("gpus") or []:
-            kinds.setdefault(gpu_model(g["name"]), []).append(str(g["index"]))
+            kinds.setdefault(gpu_model(g["name"]), []).append(
+                g.get("tag", str(g["index"])))
         what = [s.get("name") or "CPU"] + [
             "%s× %s (%s)" % (len(ix), k, ",".join(ix)) if len(ix) > 1 else
             "%s (%s)" % (k, ix[0]) for k, ix in kinds.items()]
@@ -891,10 +896,16 @@ class Window:
                 fill=c["dim"])
             y += 20
         for g in gpus:          # memory: used, and free (red below the limit)
+            tag = g.get("tag", str(g["index"]))
+            if g["total_mib"] is None:      # a driver that does not show it
+                line(y, "VRAM %s" % tag, None, "—")
+                y += 20
+                continue
             low = g["free_mib"] is not None and \
-                g["free_mib"] < self.state["min_free"]
+                g["free_mib"] < self.state["min_free"] and \
+                g.get("vendor", "nvidia") == "nvidia"
             pct = 100.0 * g["used_mib"] / max(1, g["total_mib"])
-            line(y, "VRAM %d" % g["index"], pct,
+            line(y, "VRAM %s" % tag, pct,
                  "%s free / %s" % (
                      "—" if g["free_mib"] is None else
                      _bytes(g["free_mib"] * 2 ** 20),
@@ -902,7 +913,8 @@ class Window:
                  c["pink"] if low else None, c["pink"] if low else None)
             y += 20
         if gpus:                # how busy each GPU is
-            y = grid(y + 6, [("GPU %d" % g["index"], g["util"],
+            y = grid(y + 6, [("GPU %s" % g.get("tag", str(g["index"])),
+                              g["util"],
                               "%s  %s" % (gpu_model(g["name"]), pc(g["util"])))
                              for g in gpus])
         if gpus:
