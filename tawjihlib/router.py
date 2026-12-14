@@ -1,278 +1,346 @@
-"""Hybrid local/cloud model router with workload estimation, privacy/policy
-enforcement, and persistent circuit-breaker state machine.
+"""Hybrid router with workload estimation, privacy/policy gating, and
+persistent circuit-breaker state machine.
 
 Part of Tawjih. Copyright (c) 2026 Mohammed Khalid Almodiny
 SPDX-License-Identifier: CC-BY-NC-SA-4.0
 """
 
 import json
-import re
 import time
 from pathlib import Path
 
-from .core import Store, die
+from .core import Die, die
 from .providers import (
-    NETWORK_KINDS,
-    _is_local,
+    _load_config,
+    _to_root,
     load_policy,
     load_providers,
 )
 
+LOCAL_KINDS = {"dry", "manual", "ollama"}
+CLOUD_KINDS = {"openai", "anthropic", "gemini"}
+
 
 def estimate_tokens(text):
-    """Estimate token count for Latin and Arabic/multilingual text."""
+    """Estimate token count from text (handles Arabic, CJK, and ASCII)."""
     if not text:
         return 0
     non_ascii = sum(1 for ch in text if ord(ch) > 127)
     ascii_chars = len(text) - non_ascii
-    return max(1, int(ascii_chars / 4.0 + non_ascii / 2.2))
+    return max(1, int(non_ascii * 0.75 + ascii_chars / 4.0))
 
 
-def _provider_endpoint(cfg):
-    return cfg.get("url") or cfg.get("base_url") or ""
+def _provider_base_url(cfg):
+    return str(cfg.get("base_url") or cfg.get("base") or "").strip()
 
 
-def is_local_provider(cfg):
-    kind = cfg.get("kind", "")
-    if kind not in NETWORK_KINDS:
+def _is_local_provider(cfg):
+    kind = str(cfg.get("kind") or "").strip().lower()
+    if kind in LOCAL_KINDS:
         return True
-    url = _provider_endpoint(cfg)
+    url = _provider_base_url(cfg).lower()
     if not url:
-        return kind == "ollama"
-    return _is_local(url)
+        return False
+    return ("localhost" in url) or ("127.0.0.1" in url) or ("[::1]" in url)
 
 
 class CircuitBreakerStore:
-    """Persistent closed -> open -> half-open circuit breaker state store."""
+    """File-backed per-provider circuit breaker state store."""
 
     def __init__(self, root, failure_threshold=3, cooldown_seconds=60):
         self.root = Path(root)
-        self.failure_threshold = int(failure_threshold)
-        self.cooldown_seconds = float(cooldown_seconds)
-        self.path = self.root / "history" / "circuit_breakers.json"
+        self.failure_threshold = max(1, int(failure_threshold))
+        self.cooldown_seconds = max(1.0, float(cooldown_seconds))
+        self.path = self.root / "history" / "circuit_breaker.json"
         self.data = self._load()
 
     def _load(self):
-        if self.path.is_file():
-            try:
-                d = json.loads(self.path.read_text(encoding="utf-8-sig"))
-                if isinstance(d, dict):
-                    d.setdefault("providers", {})
-                    return d
-          except (OSError, ValueError):
+        if not self.path.is_file():
+            return {"providers": {}}
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
             # Corrupt or unreadable circuit-breaker state falls back to a clean map.
             return {"providers": {}}
+        if not isinstance(data, dict):
+            return {"providers": {}}
+        providers = data.get("providers")
+        if not isinstance(providers, dict):
+            data["providers"] = {}
+        return data
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        payload = {
+            "providers": self.data.get("providers", {}),
+            "updated_at": time.time(),
+        }
+        self.path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
-    def state(self, provider, now=None):
-        now = float(now) if now is not None else time.time()
-        entry = self.data["providers"].get(provider)
-        if not entry:
-            return "closed"
-        if entry.get("forced_open"):
-            return "open"
-        opened_at = entry.get("opened_at")
-        if opened_at is None:
-            return "closed"
-        if now - float(opened_at) >= self.cooldown_seconds:
-            return "half-open"
-        return "open"
+    def _entry(self, provider):
+        providers = self.data.setdefault("providers", {})
+        entry = providers.get(provider)
+        if not isinstance(entry, dict):
+            entry = {
+                "state": "closed",
+                "failures": 0,
+                "opened_at": None,
+                "half_open_in_flight": False,
+                "last_error": "",
+            }
+            providers[provider] = entry
+        return entry
 
-    def record_failure(self, provider, reason="", now=None):
-        now = float(now) if now is not None else time.time()
-        entry = self.data["providers"].setdefault(provider, {"failures": 0})
+    def record_failure(self, provider, error=""):
+        entry = self._entry(provider)
+        now = time.time()
         entry["failures"] = int(entry.get("failures", 0)) + 1
-        entry["last_error"] = str(reason)[:240]
-        entry["last_failure_at"] = now
-        if entry["failures"] >= self.failure_threshold:
+        entry["last_error"] = str(error or "")
+        if entry["failures"] >= self.failure_threshold or entry.get("state") == "half_open":
+            entry["state"] = "open"
             entry["opened_at"] = now
+            entry["half_open_in_flight"] = False
         self.save()
-        return self.state(provider, now=now)
+        return dict(entry)
 
     def record_success(self, provider):
-        if provider in self.data["providers"]:
-            self.data["providers"].pop(provider, None)
-            self.save()
-
-    def trip(self, provider, now=None):
-        now = float(now) if now is not None else time.time()
-        self.data["providers"][provider] = {
-            "failures": self.failure_threshold,
-            "opened_at": now,
-            "forced_open": True,
-            "last_error": "manually tripped",
-        }
+        entry = self._entry(provider)
+        entry["state"] = "closed"
+        entry["failures"] = 0
+        entry["opened_at"] = None
+        entry["half_open_in_flight"] = False
+        entry["last_error"] = ""
         self.save()
+        return dict(entry)
+
+    def allow_call(self, provider, now=None):
+        entry = self._entry(provider)
+        state = entry.get("state", "closed")
+        if state == "closed":
+            return True
+        current = time.time() if now is None else float(now)
+        opened_at = entry.get("opened_at")
+        if opened_at is None:
+            entry["state"] = "closed"
+            entry["failures"] = 0
+            self.save()
+            return True
+        elapsed = current - float(opened_at)
+        if elapsed < self.cooldown_seconds:
+            return False
+        if entry.get("state") == "open":
+            entry["state"] = "half_open"
+            entry["half_open_in_flight"] = True
+            self.save()
+            return True
+        if entry.get("state") == "half_open":
+            if not entry.get("half_open_in_flight"):
+                entry["half_open_in_flight"] = True
+                self.save()
+                return True
+            return False
+        return True
+
+    def status(self, provider=None):
+        providers = self.data.get("providers", {})
+        if provider is not None:
+            return dict(self._entry(provider))
+        return {k: dict(v) for k, v in providers.items() if isinstance(v, dict)}
 
     def reset(self, provider=None):
-        if provider:
-            self.data["providers"].pop(provider, None)
-        else:
+        if provider is None:
             self.data["providers"] = {}
+        else:
+            self.data.setdefault("providers", {}).pop(provider, None)
         self.save()
 
 
-def select_route(root, node=None, prompt="", prefer_local=True):
-    """Select an eligible provider with explanation of accepted and rejected candidates."""
-    pdata = load_providers(root)
-    provs = pdata.get("providers", {})
-    pol = load_policy(root)
-    allow_net = pol.get("allow_network", True)
-    cb = CircuitBreakerStore(root)
+def _node_tags(node):
+    if node is None:
+        return set()
+    if isinstance(node, dict):
+        raw = node.get("tags") or []
+    else:
+        raw = getattr(node, "tags", None) or []
+    if isinstance(raw, str):
+        return {t.strip().lower() for t in raw.split(",") if t.strip()}
+    return {str(t).strip().lower() for t in raw if str(t).strip()}
 
-    tags = {t.lower() for t in (getattr(node, "tags", None) or [])}
-    node_blob = "\n".join([
-        getattr(node, "title", "") or "",
-        getattr(node, "human", "") or "",
-        getattr(node, "instructions", "") or "",
-        getattr(node, "code", "") or "",
-        prompt or "",
-    ])
-    tokens = estimate_tokens(node_blob)
-    is_private = bool(tags & {"private", "secret", "confidential", "local-only"})
-    is_complex = "complex" in tags or tokens > 2500 or bool(
-        re.search(r"\b(architect|prove|derive|multi-step|optimize)\b", node_blob, re.I)
-    )
 
+def _node_text(node):
+    if node is None:
+        return ""
+    if isinstance(node, str):
+        return node
+    if isinstance(node, dict):
+        parts = []
+        for key in ("title", "human", "instructions", "code", "reading", "text", "body"):
+            val = node.get(key)
+            if isinstance(val, str) and val.strip():
+                parts.append(val.strip())
+        return "\n".join(parts)
+    parts = []
+    for attr in ("title", "human", "instructions", "code", "reading", "text", "body"):
+        val = getattr(node, attr, None)
+        if isinstance(val, str) and val.strip():
+            parts.append(val.strip())
+    return "\n".join(parts)
+
+
+def select_route(
+    root,
+    node=None,
+    text="",
+    prefer_local=True,
+    breaker=None,
+    now=None,
+):
+    """Select a provider route respecting policy, privacy tags, and circuit breakers."""
+    r = _to_root(root)
+    policy = load_policy(r)
+    allow_network = policy.get("allow_network", True)
+    tags = _node_tags(node)
+    strict_private = bool({"private", "strict_private", "local_only", "no_cloud"} & tags)
+
+    combined_text = text if text else _node_text(node)
+    tokens = estimate_tokens(combined_text)
+
+    cfg = _load_config(r)
+    providers_cfg = load_providers(r).get("providers") or {}
+    if not providers_cfg:
+        providers_cfg = {
+            "dry": {"kind": "dry", "model": "dry"},
+        }
+
+    cb = breaker if breaker is not None else CircuitBreakerStore(r)
+    local_candidates = []
+    cloud_candidates = []
+
+    default_name = cfg.get("default")
     ordered_names = []
-    default_name = pdata.get("default", "")
-    if default_name and default_name in provs:
+    if isinstance(default_name, str) and default_name in providers_cfg:
         ordered_names.append(default_name)
-        for fb in pdata.get("fallback", {}).get(default_name, []):
-            if fb in provs and fb not in ordered_names:
-                ordered_names.append(fb)
-    for n in provs:
-        if n not in ordered_names:
-            ordered_names.append(n)
+    for name in providers_cfg:
+        if name not in ordered_names:
+            ordered_names.append(name)
 
-    eligible = []
-    rejected = []
     for name in ordered_names:
-        cfg = provs[name]
-        local = is_local_provider(cfg)
-        st_cb = cb.state(name)
-        if st_cb == "open":
-            rejected.append({"provider": name, "reason": "circuit-breaker open"})
+        pcfg = providers_cfg.get(name) or {}
+        is_local = _is_local_provider(pcfg)
+        if strict_private and not is_local:
             continue
-        if not local:
-            if is_private:
-                rejected.append({"provider": name, "reason": "blocked: local-only/private workload"})
-                continue
-            if allow_net is False:
-                rejected.append({"provider": name, "reason": "blocked by policy allow_network=false"})
-                continue
-            if allow_net == "local":
-                rejected.append({"provider": name, "reason": "blocked by policy allow_network=local"})
-                continue
-        eligible.append((name, cfg, "local" if local else "cloud"))
-
-    if not eligible:
-        die("no eligible providers available after policy and circuit-breaker filtering")
+        if allow_network is False and not is_local:
+            continue
+        if allow_network == "local" and not is_local:
+            continue
+        if not cb.allow_call(name, now=now):
+            continue
+        item = {
+            "provider": name,
+            "kind": pcfg.get("kind", "dry"),
+            "model": pcfg.get("model", ""),
+            "local": is_local,
+            "estimated_tokens": tokens,
+        }
+        if is_local:
+            local_candidates.append(item)
+        else:
+            cloud_candidates.append(item)
 
     if prefer_local:
-        locals_first = [e for e in eligible if e[2] == "local"]
-        pick = locals_first[0] if locals_first else eligible[0]
-    elif is_complex:
-        clouds_first = [e for e in eligible if e[2] == "cloud"]
-        pick = clouds_first[0] if clouds_first else eligible[0]
+        candidates = local_candidates + cloud_candidates
     else:
-        pick = eligible[0]
+        candidates = cloud_candidates + local_candidates
 
-    return {
-        "selected": {
-            "provider": pick[0],
-            "tier": pick[2],
-            "model": pick[1].get("model", ""),
-        },
-        "workload": {
-            "estimated_tokens": tokens,
-            "private": is_private,
-            "complex": is_complex,
-        },
-        "rejected": rejected,
-    }
+    if not candidates:
+        die("no available provider route after applying policy, privacy, and circuit-breaker rules")
+
+    chosen = candidates[0]
+    chosen["candidates"] = candidates
+    chosen["strict_private"] = strict_private
+    chosen["policy_allow_network"] = allow_network
+    return chosen
 
 
 def cmd_route(a):
-    root = a.project
+    """Inspect or test hybrid routing and circuit breaker state."""
+    root = getattr(a, "project", ".")
+    action = getattr(a, "action", "select")
     cb = CircuitBreakerStore(root)
 
-    if a.route_cmd == "status":
-        provs = load_providers(root).get("providers", {})
-        rows = [
-            {
-                "provider": name,
-                "tier": "local" if is_local_provider(cfg) else "cloud",
-                "breaker": cb.state(name),
-            }
-            for name, cfg in provs.items()
-        ]
-        if a.json:
-            print(json.dumps(rows, ensure_ascii=False, indent=2))
-        else:
-            for r in rows:
-                print("%-18s tier=%-6s breaker=%s" % (r["provider"], r["tier"], r["breaker"]))
-        return 0
-
-    if a.route_cmd == "trip":
-        cb.trip(a.provider)
-        print("Tripped circuit breaker for '%s'" % a.provider)
-        return 0
-
-    if a.route_cmd == "reset":
-        cb.reset(a.provider)
-        print("Reset circuit breaker%s" % (" for '%s'" % a.provider if a.provider else "s"))
-        return 0
-
-    if a.route_cmd == "explain":
-        st = Store(root)
-        nid = st.resolve(a.ref)
-        node = st.nodes[nid]
-        dec = select_route(root, node=node, prefer_local=not a.prefer_cloud)
-        if a.apply:
-            if not a.yes:
-                die("route explain --apply modifies the node header; add --yes")
-            chosen = dec["selected"]["provider"]
-            node.model = chosen
-            st.save_node(node)
-            print("Applied provider '%s' to %s" % (chosen, nid))
+    if action == "breaker":
+        sub = getattr(a, "subaction", None) or "status"
+        target = getattr(a, "provider", None)
+        if sub == "reset":
+            cb.reset(target)
+            print(json.dumps({"reset": target or "all"}, ensure_ascii=False))
             return 0
-        if a.json:
-            print(json.dumps(dec, ensure_ascii=False, indent=2))
-        else:
-            print("Selected: %s (%s) | tokens=%d" % (
-                dec["selected"]["provider"], dec["selected"]["tier"],
-                dec["workload"]["estimated_tokens"],
-            ))
+        if sub == "trip":
+            if not target:
+                die("provider name is required for breaker trip")
+            for _ in range(cb.failure_threshold):
+                st = cb.record_failure(target, error="manual trip")
+            print(json.dumps({"provider": target, "state": st}, ensure_ascii=False))
+            return 0
+        print(json.dumps(cb.status(target), ensure_ascii=False, indent=2))
         return 0
 
-    die("unknown route subcommand")
+    text = getattr(a, "text", "") or ""
+    prefer_local = not getattr(a, "prefer_cloud", False)
+    decision = select_route(
+        root,
+        text=text,
+        prefer_local=prefer_local,
+        breaker=cb,
+    )
+    if getattr(a, "json", False):
+        print(json.dumps(decision, ensure_ascii=False, indent=2))
+    else:
+        print(
+            "provider=%s kind=%s model=%s local=%s tokens=%d"
+            % (
+                decision["provider"],
+                decision["kind"],
+                decision["model"],
+                decision["local"],
+                decision["estimated_tokens"],
+            )
+        )
+    return 0
 
 
 def add_router_parser(sub):
-    s = sub.add_parser("route", help="hybrid local/cloud model router and circuit breakers")
-    rsub = s.add_subparsers(dest="route_cmd", required=True)
-
-    p_exp = rsub.add_parser("explain", help="explain or apply provider routing for a node")
-    p_exp.add_argument("ref", help="node reference")
-    p_exp.add_argument("--prefer-cloud", action="store_true")
-    p_exp.add_argument("--apply", action="store_true")
-    p_exp.add_argument("--yes", action="store_true")
-    p_exp.add_argument("--json", action="store_true")
-
-    p_st = rsub.add_parser("status", help="show provider tiers and circuit-breaker states")
-    p_st.add_argument("--json", action="store_true")
-
-    p_tr = rsub.add_parser("trip", help="force open a provider's circuit breaker")
-    p_tr.add_argument("provider", help="provider name")
-
-    p_rs = rsub.add_parser("reset", help="reset one or all circuit breakers")
-    p_rs.add_argument("provider", nargs="?", default=None)
-
-    s.set_defaults(fn=cmd_route)
+    """Register the `route` subcommand on an argparse subparsers action."""
+    p = sub.add_parser(
+        "route",
+        help="select a provider route or inspect/manage circuit breakers",
+    )
+    p.add_argument("-p", "--project", default=".", help="project folder")
+    p.add_argument(
+        "action",
+        nargs="?",
+        default="select",
+        choices=["select", "breaker"],
+        help="route action: select or breaker",
+    )
+    p.add_argument(
+        "subaction",
+        nargs="?",
+        choices=["status", "reset", "trip"],
+        help="breaker subaction: status, reset, or trip",
+    )
+    p.add_argument("provider", nargs="?", help="provider name for breaker")
+    p.add_argument("--text", default="", help="sample text for token estimation")
+    p.add_argument(
+        "--prefer-cloud",
+        action="store_true",
+        help="prefer non-local providers when allowed",
+    )
+    p.add_argument("--json", action="store_true", help="output JSON")
+    p.set_defaults(fn=cmd_route)
 
 
 __all__ = [
@@ -280,6 +348,5 @@ __all__ = [
     "add_router_parser",
     "cmd_route",
     "estimate_tokens",
-    "is_local_provider",
     "select_route",
 ]
