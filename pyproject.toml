@@ -31,7 +31,7 @@ dependencies = []
 [project.urls]
 Homepage = "https://github.com/AlmodinyMk/LLM-tawjih-Model-building"
 Documentation = "https://github.com/AlmodinyMk/LLM-tawjih-Model-building#readme"
-Arabic = "https://github.com/AlmodinyMk/LLM-tawjih-Model-building/blob/main/README.ar.md"
+Arabic = "https://github.com/AlmodinyMk/LLM-tawjih-Model-building/blob/main/readme_ar.md"
 Paper = "https://doi.org/10.5281/zenodo.24332793"
 
 [project.scripts]

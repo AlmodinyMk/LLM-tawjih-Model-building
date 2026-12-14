@@ -100,7 +100,7 @@ file that works beside this package; it takes any TRL or `TrainingArguments`
 setting (`--train-arg`), `from_pretrained` settings (`--model-arg`) and
 several GPUs (`--gpus N`):
 <https://github.com/AlmodinyMk/LLM-tawjih-Model-building>
-([العربية](https://github.com/AlmodinyMk/LLM-tawjih-Model-building/blob/main/README.ar.md)).
+([العربية](https://github.com/AlmodinyMk/LLM-tawjih-Model-building/blob/main/readme_ar.md)).
 
 ![How Tawjih is built](https://raw.githubusercontent.com/AlmodinyMk/LLM-tawjih-Model-building/main/docs/images/architecture-en.png)
 
