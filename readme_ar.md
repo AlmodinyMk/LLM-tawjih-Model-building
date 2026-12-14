@@ -436,6 +436,7 @@ tawjih dashboard --interval 5     # التحديث كل 5 ثوانٍ
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | عتاد هذا الجهاز لملفات المشروع، بخطة في `hardware/` أولاً؛ والبرامج الثابتة والحساسات وذاكرة GPU التي يحتاجها نموذج، قراءةً فقط (انظر «العتاد والتوجيه والوكلاء») |
 | `route explain\|status\|trip\|reset` | مزوّد الملف بحسب عمله وخصوصيته والسياسة والقواطع |
 | `agent run\|list\|show` | وكيل محدود يقترح تغييرات للمراجعة ولا يكتب ملفاً |
+| `ps` / `ctl pause\|resume\|stop\|cancel\|skip RUN` | حالة كل عملية، والتحكم في تشغيل بين خطواته؛ انظر [التحكم في التشغيل](#التحكم-في-التشغيل-ctl-وps-و--skip-و--from) |
 | `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | تقارير من كل ما سجّله توجيه؛ انظر [التقارير](#التقارير-report) |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | صيغ أخرى لتعليمات ملف تُقاس على حالات، والفائزة تُجهَّز للمراجعة؛ انظر [تحسين تعليمات ملف](#تحسين-تعليمات-ملف-optimize) |
 | `k8s manifest\|apply\|status\|logs\|scale\|rollback\|forward\|delete [NAME]` / `ansible playbook\|run NAME` | خادم نماذج على Kubernetes (عبر kubectl) أو كخدمة systemd على أجهزتك (عبر ansible-playbook)؛ التغييرات تحتاج `--yes`؛ انظر [على عنقود أو على أجهزتك](#على-عنقود-أو-على-أجهزتك-k8s-و-ansible) |
@@ -570,6 +571,61 @@ tawjih.py optimize list
 
 و`tawjihlib.optimize` هو المحرك تحته للاستعمال من بايثون: يقيس `run_optimization` المرشحين بدالة تعطيها له، ويكتب `save_run_artifacts` سجلَّي JSON وMarkdown، ويعرض `launch_offline_viewer` تشغيلاً في نافذة لينكس (GTK، وإلا Tkinter). أما `apply_approval_decision` فيه فيكتب الملف المعطى له مباشرة عند `APPROVE` أو `اعتمد` أو `موافق`؛ ولا يستعمله `tawjih optimize`، بل يجهّز بدلاً من ذلك.
 
+## التحكم في التشغيل: `ctl` و`ps` و`--skip` و`--from`
+
+يمكن من طرفية أخرى إيقاف تشغيل مسار جارٍ مؤقتاً، واستئنافه، وإيقافه، وإلغاؤه، أو أن
+يُطلب منه تجاوز خطوة. يُنفَّذ كل طلب **بين الخطوات**: الخطوة التي بدأت (استدعاء نموذج
+أو خطوة كود) تكمل أولاً، ولا تُقطع في منتصفها أبداً.
+
+```
+tawjih.py ps                                     # التشغيلات (جارية، متوقفة مؤقتاً، متوقفة) والمهام والخوادم والجداول
+tawjih.py ctl pause last --wait                  # يتوقف مؤقتاً قبل خطوته التالية
+tawjih.py ctl resume last                        # يكمل
+tawjih.py ctl stop slow                          # يتوقف قبل خطوته التالية؛ ويمكن استئنافه
+tawjih.py ctl resume slow-20261214-105023        # تشغيل متوقف: يبدأ من جديد وتُنقل الخطوات المنتهية
+tawjih.py ctl cancel last --yes                  # يتوقف نهائياً؛ ولا يُستأنف
+tawjih.py ctl skip last 1.3 --with "نص ثابت"     # خطوة لم تبدأ: يُمرَّر هذا بدلاً منها
+tawjih.py ctl skip last 1.3                      # ... أو تُترك، ومعها الخطوات التي تحتاجها
+
+tawjih.py run p --input "..." --skip 1.3="نص ثابت"   # الأمر نفسه من البداية
+tawjih.py run p --from 1.2 --input-from last     # إعادة سؤال 1.2 وكل خطوة بعدها
+tawjih.py run p --resume --input-from RUN        # إكمال تشغيل توقف
+```
+
+- **التشغيل.** `RUN` هو معرّف التشغيل (كما يعرضه `ps` و`runs/`)، أو اسم مسار، أو
+  `last`. يقرأ التشغيل `history/live/control-RUN.json` قبل كل خطوة، ويكتب ذلك الملف
+  `tawjih ctl`.
+- **الإيقاف والاستئناف.** يحتفظ التشغيل المتوقف بسجله وحالته وتوثيقه (الحالة `stopped`،
+  والخطوات المنتهية، ومن أوقفه ومتى)، وينتهي البرنامج برمز 3. و`ctl resume` يبدؤه من
+  جديد بـ`--resume --input-from` وبالمزوّد والخيارات نفسها. والخطوات التي انتهت ولم
+  يتغير وجهها الآلي ولا تأخذ إلا من خطوات مثلها **تُنقل** كما هي: لا تُشغَّل مرة أخرى،
+  نموذجاً كانت أو كوداً. ويذكر التوثيق الجديد أي تشغيل استأنفه، ولا يعود `ps` يعرض
+  القديم.
+- **الإلغاء** إيقاف لا يُستأنف، ويحتاج `--yes`.
+- **التجاوز.** الخطوة المتجاوَزة إما تمرّر الناتج المعطى بـ`=` أو `--with`، أو تُترك
+  فتُتجاوز معها الخطوات التي تحتاجها. ويعلّمها التوثيق و`report flow`.
+- **`--from REF`.** يعيد سؤال REF وكل خطوة بعدها. والخطوات قبلها تأتي من الأجوبة
+  المحفوظة، أو تُنقل مع `--input-from`.
+- **ويعرض `ps`** أيضاً التشغيلات التي انتهت عمليتها دون توثيق (`gone`)، والتشغيلات
+  المتوقفة والفاشلة في آخر يوم (`--days`).
+- **وفي `top`** يظهر التشغيل المتوقف مؤقتاً على حاله.
+
+وعباراتُ إدارة، بالإنجليزية أو العربية:
+
+| العبارة | الأمر |
+|---|---|
+| `PAUSE [RUN] x` (علّق) / `RESUME [RUN] x` (استأنف) | `ctl pause x` / `ctl resume x` |
+| `PAUSE SCHEDULE x` / `RESUME SCHEDULE x` (جدول) | `pause x` / `resume x` |
+| `STOP [RUN] x` (أوقف) / `STOP SERVER x` (خادم) | `ctl stop x` / `server stop x` |
+| `CANCEL [RUN] x` (ألغِ) / `CANCEL JOB x` (مهمة) / `CANCEL SCHEDULE x` | `ctl cancel x --yes` / `runtime cancel x` / `cancel x` |
+| `SKIP step IN run [WITH "output"]` (تجاوز، في، مع) | `ctl skip run step [--with ...]` |
+| `ROLLBACK FILE ref [TO n]` / `ROLLBACK RELEASE name` / `ROLLBACK PLAN name` (استرجع ملف، إصدار، خطة) | `revert ref [--version n]` / `release rollback name` / `hw plan name --restore` |
+| `RESTART path FROM step [INPUT FROM run]` (أعد، من، مدخل) | `run path --from step --input-from last` |
+| `STATUS` (حالة) | `ps` |
+
+ولا يعمل `CANCEL` و`ROLLBACK` إلا مع `do --run --yes`. و`last_run` و`آخر` تعني
+آخر تشغيل.
+
 ## التقارير: `report`
 
 يحتفظ توجيه بسجل لملفاته ومساراته وأحداثه في عدة أماكن، لكلٍّ منها شكله:
@@ -642,6 +698,7 @@ python tawjih.py do --file ops.txt --run
 | `GC` (نظّف) | `gc` |
 | `PATH name statements` (مسار) | `path`: الباقي هو لغة المسار، مع `,` بين عباراتها |
 | `REPORT KIND [FOR path] [FROM run] [FORMAT f] [TO file]` (تقرير، عن، من، بصيغة، إلى) | `report`؛ انظر [التقارير](#التقارير-report) |
+| `PAUSE` و`RESUME` و`STOP` و`CANCEL` و`SKIP` و`ROLLBACK` و`RESTART` و`STATUS` (علّق، استأنف، أوقف، ألغِ، تجاوز، استرجع، أعد، حالة) | انظر [التحكم في التشغيل](#التحكم-في-التشغيل-ctl-وps-و--skip-و--from) |
 
 تُفصل العبارات بسطر جديد، أو `/`، أو `;` أو `؛`؛ السطر الذي يبدأ بـ `#` هو تعليق. تُفحص كل عبارة قبل تشغيل أي منها، وأول فشل يوقف البقية. لا يزيل `DELETE` و`GC` و`MERGE` شيئاً دون `--yes`. تُقرأ الأرقام عند تشغيل كل عبارة، لذا بعد `MOVE` قد تسمّي ملفات أخرى: في السكربتات استعمل المعرّفات أو الأسماء المستعارة. هذه الكلمات ليست من كلمات لغة المسار، فتبقى `في` و`من` حرّة هناك.
 

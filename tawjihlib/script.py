@@ -30,7 +30,25 @@ OPS = {
     "GC": "GC", "نظّف": "GC", "نظف": "GC",
     "PATH": "PATH", "مسار": "PATH",
     "REPORT": "REPORT", "تقرير": "REPORT",
+    "PAUSE": "PAUSE", "علّق": "PAUSE", "علق": "PAUSE",
+    "RESUME": "RESUME", "استأنف": "RESUME", "استانف": "RESUME",
+    "CANCEL": "CANCEL", "ألغ": "CANCEL", "ألغِ": "CANCEL", "الغ": "CANCEL",
+    "STOP": "STOP", "أوقف": "STOP", "اوقف": "STOP",
+    "SKIP": "SKIP", "تجاوز": "SKIP",
+    "ROLLBACK": "ROLLBACK", "ارجع": "ROLLBACK", "استرجع": "ROLLBACK",
+    "RESTART": "RESTART", "أعد": "RESTART", "اعد": "RESTART",
+    "STATUS": "STATUS", "حالة": "STATUS",
 }
+# what a control statement acts on
+TARGETS = {
+    "RUN": "run", "تشغيل": "run", "SCHEDULE": "schedule", "جدول": "schedule",
+    "JOB": "job", "مهمة": "job", "SERVER": "server", "خادم": "server",
+    "FILE": "file", "ملف": "file", "RELEASE": "release", "إصدار": "release",
+    "اصدار": "release", "PLAN": "plan", "خطة": "plan",
+}
+CONTROL_WORDS = {"IN": "IN", "في": "IN", "WITH": "WITH", "مع": "WITH",
+                 "FROM": "FROM", "من": "FROM", "TO": "TO", "إلى": "TO",
+                 "الى": "TO", "INPUT": "INPUT", "مدخل": "INPUT"}
 REPORT_KINDS = {
     "PROJECT": "project", "مشروع": "project", "المشروع": "project",
     "ROUTES": "flow", "FLOW": "flow", "OUTPUTS": "flow",
@@ -66,7 +84,7 @@ SIDE_WORDS = {
     "EXAMPLES": "examples", "أمثلة": "examples", "امثلة": "examples",
 }
 SEPARATORS = ("/", ";", "؛")
-DESTRUCTIVE = {"DELETE", "GC", "MERGE"}
+DESTRUCTIVE = {"DELETE", "GC", "MERGE", "CANCEL", "ROLLBACK"}
 
 
 class ScriptError(Exception):
@@ -208,6 +226,9 @@ def translate(tokens, backend="dry", yes=False, providers=()):
         return ["gc"] + (["--yes"] if yes else []), True
     if op == "REPORT":
         return _report_argv(rest, text), False
+    if op in ("PAUSE", "RESUME", "CANCEL", "STOP", "SKIP", "ROLLBACK",
+              "RESTART", "STATUS"):
+        return _control_argv(op, rest, text, yes), op in DESTRUCTIVE
     # PATH
     need(2, "a name and its statements")
     name = rest[0]
@@ -257,6 +278,73 @@ def _report_argv(rest, text):
             argv += ["-o", v]
         i += 2
     return argv
+
+
+def _control_argv(op, rest, text, yes):
+    """PAUSE/RESUME [RUN|SCHEDULE] x; CANCEL [RUN|JOB|SCHEDULE] x;
+    STOP [RUN|SERVER] x; SKIP step IN run [WITH "output"];
+    ROLLBACK FILE ref [TO version] | RELEASE name | PLAN name;
+    RESTART path FROM step [INPUT FROM run]; STATUS."""
+    if op == "STATUS":
+        if rest:
+            raise ScriptError("STATUS takes nothing: " + text)
+        return ["ps"]
+    if op == "SKIP":
+        if len(rest) not in (3, 5) or _word(CONTROL_WORDS, rest[1]) != "IN" \
+                or (len(rest) == 5 and _word(CONTROL_WORDS, rest[3]) !=
+                    "WITH"):
+            raise ScriptError('SKIP step IN run [WITH "output"]: ' + text)
+        argv = ["ctl", "skip", _run_ref(rest[2]), rest[0]]
+        return argv + (["--with", rest[4]] if len(rest) == 5 else [])
+    if op == "RESTART":
+        if len(rest) < 3 or _word(CONTROL_WORDS, rest[1]) != "FROM":
+            raise ScriptError("RESTART path FROM step [INPUT FROM run]: "
+                              + text)
+        src = "last"
+        if len(rest) > 3:
+            if len(rest) != 6 or _word(CONTROL_WORDS, rest[3]) != "INPUT" \
+                    or _word(CONTROL_WORDS, rest[4]) != "FROM":
+                raise ScriptError("RESTART path FROM step [INPUT FROM run]: "
+                                  + text)
+            src = _run_ref(rest[5])
+        return ["run", rest[0], "--from", rest[2], "--input-from", src]
+    kind, i = "run", 0
+    if rest and _word(TARGETS, rest[0]):
+        kind, i = _word(TARGETS, rest[0]), 1
+    args = rest[i:]
+    if op == "ROLLBACK":
+        if kind == "file" and len(args) in (1, 3):
+            argv = ["revert", args[0]]
+            if len(args) == 3:
+                if _word(CONTROL_WORDS, args[1]) != "TO":
+                    raise ScriptError("ROLLBACK FILE ref [TO version]: "
+                                      + text)
+                argv += ["--version", args[2]]
+            return argv
+        if kind == "release" and len(args) == 1:
+            return ["release", "rollback", args[0]] + (["--yes"] if yes
+                                                       else [])
+        if kind == "plan" and len(args) == 1:
+            return ["hw", "plan", args[0], "--restore"]
+        raise ScriptError("ROLLBACK FILE ref [TO version] | RELEASE name | "
+                          "PLAN name: " + text)
+    if len(args) != 1:
+        raise ScriptError("%s [kind] name: " % op + text)
+    name = args[0]
+    allowed = {"PAUSE": ("run", "schedule"), "RESUME": ("run", "schedule"),
+               "CANCEL": ("run", "job", "schedule"),
+               "STOP": ("run", "server")}[op]
+    if kind not in allowed:
+        raise ScriptError("%s works on %s: " % (op, ", ".join(
+            k.upper() for k in allowed)) + text)
+    if kind == "run":
+        argv = ["ctl", op.lower(), _run_ref(name)]
+        return argv + (["--yes"] if op == "CANCEL" and yes else [])
+    if kind == "schedule":
+        return [op.lower(), name]
+    if kind == "job":
+        return ["runtime", "cancel", name]
+    return ["server", "stop", name]
 
 
 def _run_ref(v):

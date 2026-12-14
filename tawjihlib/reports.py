@@ -140,6 +140,10 @@ def _runs(root):
                      "retries": u.get("retries"),
                      "fallbacks": u.get("fallbacks"),
                      "input_sha": rec.get("input_sha"),
+                     "log": Path(rec.get("log") or "").stem or None,
+                     "run": rec.get("run"),
+                     "resumed_from": rec.get("resumed_from"),
+                     "control": rec.get("control") or None,
                      "failed_step": rec.get("failed_step"),
                      "tawjih": rec.get("tawjih"),
                      "resume": rec.get("resume")}))
@@ -161,6 +165,7 @@ def _runs(root):
                          "tree": s.get("tree_title"),
                          "from": s.get("received_from") or [],
                          "cached": s.get("cached"), "stale": s.get("stale"),
+                         "carried": s.get("carried"), "skip": s.get("skip"),
                          "machine_sha": s.get("machine_sha"),
                          "code": s.get("code"),
                          "output_chars": s.get("output_chars")}))
@@ -416,7 +421,8 @@ def resolve_run(events, ref):
     if ref in ("last", "latest", "آخر", "اخر"):
         return runs[-1]
     for e in runs:
-        if e["ref"] == ref or e["ref"] == ref.replace("production-", ""):
+        if e["ref"] in (ref, ref.replace("production-", "")) or \
+                ref in (e["details"].get("log"), e["details"].get("run")):
             return e
     named = _runs_of(events, ref)
     if named:
@@ -479,10 +485,16 @@ def report_flow(st, events, run=None, path=None):
                  "tree": s["details"].get("tree"),
                  "from": ", ".join(str(by_id.get(x, _num(st, x)))
                                    for x in s["details"].get("from") or [])
-                 or "(input)", "status": s["status"],
+                 or ("(input)" if s["status"] in ("done", "skipped",
+                                                  "failed") else "-"),
+                 "status": s["status"],
                  "seconds": s["seconds"], "provider": s["provider"],
                  "model": s["model"], "tokens": (s["tokens_in"] or 0) +
                  (s["tokens_out"] or 0), "cached": s["details"].get("cached"),
+                 "note": ("carried from %s" % s["details"]["carried"])
+                 if s["details"].get("carried") else (
+                     "skipped: %s" % s["details"]["skip"])
+                 if s["details"].get("skip") else None,
                  "error": s["error"]} for s in steps]
         head = [{"run": e["ref"], "path": e["name"], "status": e["status"],
                  "started": e["time"], "by": e["by"], "seconds": e["seconds"],

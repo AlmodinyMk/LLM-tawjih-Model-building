@@ -30,7 +30,8 @@ from .providers import (
     backend_kind, call_model, use_model,
 )
 from .engine import (
-    flow_text, plan_steps, print_plan, run_flow, split_statements,
+    flow_text, machine_side, plan_steps, print_plan, run_flow,
+    split_statements,
     write_flow,
 )
 
@@ -540,7 +541,48 @@ def _run_from_args(st, a, flow):
     text = a.input
     if a.input_file:
         text = Path(a.input_file).read_text(encoding="utf-8-sig")
+    if getattr(a, "input_from", None):
+        if a.input or a.input_file:
+            die("--input-from takes the input of an earlier run; give it or "
+                "--input, not both")
+        rec = find_run_record(st, a.input_from, a.name)
+        if "input" not in rec:
+            die("run %s did not keep its input" % a.input_from)
+        text = rec["input"]
+        print("input from run %s (%d characters)" % (
+            rec.get("run") or rec["_id"], len(text)), file=sys.stderr)
+        earlier = rec
     redo = [st.resolve(r) for r in a.redo or []]
+    start = getattr(a, "from_step", None)
+    if start:
+        first = st.resolve(start)
+        if first not in flow.nodes:
+            die("--from names a file that is not in this path: %s" % start)
+        after = downstream(flow, first)
+        redo += [x for x in after if x not in redo]
+        a.resume = True
+        print("from %s: asking again %s; the steps before it come from the "
+              "kept answers" % (st.number(first), ", ".join(
+                  st.number(x) for x in after)), file=sys.stderr)
+    carry, carry_from = {}, ""
+    if getattr(a, "input_from", None) and a.resume:
+        carry = carried_outputs(st, flow, earlier, redo)
+        carry_from = earlier.get("run") or earlier["_id"]
+        if not carry:
+            print("nothing carried over from run %s (no finished step is "
+                  "unchanged)" % carry_from, file=sys.stderr)
+        if carry:
+            print("carried over from run %s: %s (done there, unchanged "
+                  "since)" % (carry_from, ", ".join(
+                      st.number(x) for x in flow.nodes if x in carry)),
+                  file=sys.stderr)
+    skip = {}
+    for spec in getattr(a, "skip", None) or []:
+        ref, eq, given = spec.partition("=")
+        sid = st.resolve(ref.strip())
+        if sid not in flow.nodes:
+            die("--skip names a file that is not in this path: %s" % ref)
+        skip[sid] = given if eq else None
     stray = [st.number(r) for r in redo if r not in flow.nodes]
     if stray:
         die("--redo names a file that is not in this path: " + ", ".join(stray))
@@ -572,7 +614,82 @@ def _run_from_args(st, a, flow):
                     on_failure=getattr(a, "on_failure", "stop"),
                     iterate=iterate, trace=getattr(a, "trace", False),
                     trace_content=not getattr(a, "trace_no_content", False),
-                    trace_session=getattr(a, "trace_session", None) or "")
+                    trace_session=getattr(a, "trace_session", None) or "",
+                    skip=skip or None, carry=carry or None,
+                    carry_from=carry_from)
+
+
+def carried_outputs(st, flow, rec, redo=()):
+    """The outputs an earlier run produced for steps that are still the
+    same: done there, the same machine side now, not asked again, and fed
+    only by steps that are carried too. {file id: output}."""
+    try:
+        state = json.loads((st.rdir / Path(rec.get("state") or "").name)
+                           .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    outs = state.get("steps") or {}
+    if not isinstance(outs, dict):
+        return {}
+    done = {p.get("id"): p for p in rec.get("steps") or []
+            if p.get("status") == "done" and p.get("id") in outs}
+    ok = {}
+    for nid in flow.nodes:
+        p = done.get(nid)
+        if p is None or nid in redo or nid not in st.nodes:
+            continue
+        if p.get("machine_sha") != machine_side(st.nodes[nid])[2]:
+            continue
+        ok[nid] = outs[nid]
+    changed = True
+    while changed:                     # a step fed by one not carried is not
+        changed = False
+        for nid in list(ok):
+            feeders = [e["src"] for e in flow.incoming(nid)]
+            if any(f not in ok for f in feeders):
+                del ok[nid]
+                changed = True
+    return ok
+
+
+def downstream(flow, first):
+    """first and every step that, through the path's connections, comes
+    after it (in the order of the path's files)."""
+    out, todo = {first}, [first]
+    while todo:
+        cur = todo.pop()
+        for e in flow.edges:
+            if e["src"] == cur and e["dst"] not in out:
+                out.add(e["dst"])
+                todo.append(e["dst"])
+    return [x for x in flow.nodes if x in out]
+
+
+def find_run_record(st, ref, path=None):
+    """An earlier run's record: by its run id (as in runs/ and tawjih ctl),
+    its record id (history/production-ID.json), 'last' (this path's last
+    run), or a path's name (its last run)."""
+    hdir = st.root / "history"
+    recs = []
+    for f in sorted(hdir.glob("production-*.json")) if hdir.is_dir() else []:
+        try:
+            r = json.loads(f.read_text(encoding="utf-8-sig"))
+        except ValueError:
+            continue
+        r["_id"] = f.stem[len("production-"):]
+        r["_log"] = Path(r.get("log") or "").stem
+        recs.append(r)
+    recs.sort(key=lambda r: r.get("t0") or 0)
+    for r in recs:
+        if ref in (r["_id"], r["_log"], r.get("run")):
+            return r
+    if ref in ("last", "latest", "آخر", "اخر"):
+        mine = [r for r in recs if not path or r.get("name") == path]
+    else:
+        mine = [r for r in recs if r.get("name") == ref]
+    if mine:
+        return mine[-1]
+    die("no run '%s' in history/ (a run id, last, or a path's name)" % ref)
 
 
 def cmd_trees(a):
@@ -1468,7 +1585,7 @@ __all__ = [
     'EDITOR_ALIASES', 'GENERATE_HEAD', 'GRAPH_FORMATS', 'GUI_PARALLEL',
     'NEEDS_WAIT', 'SIDE_NOTES', 'SPLIT_FLAGS', 'TANGLE_HEAD', 'VSCODE',
     '_backup', '_dot', '_flow_from_args', '_mm', '_node_lines',
-    '_proposal_file', '_run_from_args', '_scope_ids', '_stage_dir',
+    '_proposal_file', '_run_from_args', 'carried_outputs', 'downstream', 'find_run_record', '_scope_ids', '_stage_dir',
     'audit_code', 'audit_warnings', 'check_proposal', 'cmd_cache',
     'cmd_check', 'cmd_confirm', 'cmd_contract', 'cmd_edit',
     'cmd_generate', 'cmd_graph', 'cmd_import', 'cmd_init', 'cmd_link',
