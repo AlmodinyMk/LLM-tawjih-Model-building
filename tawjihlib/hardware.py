@@ -1604,7 +1604,7 @@ def add_hw_actions(sub, fn_key="fn", fn=cmd_hw):
                      help="write hardware/plans/NAME.json (and a launcher)")
     sp2.add_argument("--run", action="store_true")
     sp2.add_argument("--json", action="store_true")
-    sp2.add_argument("target", nargs="*", help="-- COMMAND")
+    _split_at_dashes(sp2)
     sbn = add("bench", "measure a command under settings against the "
               "baseline; --approve keeps the winner's settings")
     sbn.add_argument("name")
@@ -1619,7 +1619,7 @@ def add_hw_actions(sub, fn_key="fn", fn=cmd_hw):
                      help="keep RUN's winner in hardware/plans/NAME.json")
     sbn.add_argument("--candidate", help="with --approve: this one instead")
     sbn.add_argument("--json", action="store_true")
-    sbn.add_argument("target", nargs="*", help="-- COMMAND")
+    _split_at_dashes(sbn)
     srp = add("report", "inventory, sensors, bench, plans or audit, as "
               "Markdown, CSV or JSON")
     srp.add_argument("kind", choices=("inventory", "sensors", "bench",
@@ -1627,6 +1627,27 @@ def add_hw_actions(sub, fn_key="fn", fn=cmd_hw):
     srp.add_argument("--format", default="md", choices=("md", "csv", "json"))
     srp.add_argument("-o", "--output", help="a file (else the screen)")
     srp.add_argument("--run-id", help="bench: this run (else the latest)")
+
+
+class _DashSplit(argparse.ArgumentParser):
+    """Everything after the first -- is the command (a.target), however
+    Python's argparse treats -- after a positional."""
+
+    def parse_known_args(self, args=None, namespace=None):
+        args = list(sys.argv[1:] if args is None else args)
+        after = []
+        if "--" in args:
+            i = args.index("--")
+            args, after = args[:i], args[i + 1:]
+        ns, extra = super().parse_known_args(args, namespace)
+        ns.target = after
+        return ns, extra
+
+
+def _split_at_dashes(parser):
+    parser.__class__ = _DashSplit
+    parser.set_defaults(target=[])
+    parser.epilog = "-- COMMAND ...: the command, after two dashes"
 
 
 def _model_args(sv, positional=True):

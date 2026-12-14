@@ -2,6 +2,7 @@
 hw report (tawjihlib/sysinfo.py, hwplan.py and hardware.py)."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -24,6 +25,7 @@ def est(total_gib, weights_gib=None):
 
 
 class TestDrmGpus(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "a Linux /sys tree (symlinks, colons)")
     def test_amd_and_intel_from_sysfs(self):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
@@ -262,7 +264,6 @@ class TestHwCommands(Base):
                                 "--preserve-cores", "0", "--run", "--",
                                 *target)
         self.assertEqual(code, 0, err)
-        import os
         self.assertEqual((self.root / "threads.txt").read_text(),
                          str(os.cpu_count()))
 
