@@ -12,7 +12,7 @@ Runs on your computer with Ollama, or with any OpenAI-compatible or
 Anthropic provider. Python, standard library only; Linux and Windows.
 [العربية](readme_ar.md) · [Screenshots](docs/screenshots.md)
 
-> **Status: 0.20.0, experimental.** The test suite passes on Linux and Windows.
+> **Status: 0.21.0, experimental.** 0.20.0 stays as released ([v0.20.0](https://github.com/AlmodinyMk/LLM-tawjih-Model-building/releases/tag/v0.20.0)); 0.21.0 adds the assistant, tasks, research and MCP servers. The test suite passes on Linux and Windows.
 > No real AI provider, real GPU or real firmware has been used with it yet,
 > and the Linux desktop windows (including the offline results viewer for
 > `optimize`) have not been used by a person; see

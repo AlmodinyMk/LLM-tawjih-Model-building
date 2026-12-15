@@ -25,6 +25,16 @@ tawjih new "Algebra" --parent 1
 tawjih tree
 ```
 
+## What's new in 0.21.0
+
+0.20.0 is unchanged; this is a separate release.
+
+- **The assistant: `tawjih assist`** (مساعد). Files, books, human language, tasks, reports, search, reviews, references, setting up and research advice. Its one tool is a tawjih command that Tawjih checks; what it writes to a human or reading side is staged for you. Built in on Linux, macOS and Windows; with `--a0lite`, Agent Zero Lite (`pip install "tawjih[assistant]"`, Linux and macOS) with a plugin that leaves it only that tool.
+- **Tasks: `tawjih task`.** Status, priority, due dates, files and notes, with history in reports.
+- **Research: `tawjih research`.** The web (Wikipedia, SearXNG, Brave, Tavily), papers (arXiv, Crossref, OpenAlex), a page, a DOI, with sources recorded. Off until the policy says `allow_web: true`; text of private files is never sent.
+- **MCP servers: `tawjih mcpc`.** Tawjih as an MCP client, behind `allow_mcp`.
+- **Commands side by side.** Tawjih's commands inside Agent Zero Lite (`/tree`, `/task` ...), and A0 Lite's in Tawjih (`tawjih a0 ...`); names both have are kept apart, not merged.
+
 ## What's new in 0.20.0
 
 - **This machine's hardware: `tawjih hw`.**

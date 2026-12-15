@@ -2,7 +2,7 @@
 
 **Repository:** `AlmodinyMk/LLM-tawjih-Model-building`  
 **Package:** `tawjih` (PyPI)  
-**Current Version:** `v0.20.0` (Pre-1.0 Experimental)  
+**Current Version:** `v0.21.0` (Pre-1.0 Experimental)  
 **Specification:** [`SPEC.md`](./SPEC.md)  
 
 ---
@@ -32,6 +32,9 @@ To ensure transparent evaluation, reviewers should note the exact boundaries of 
     - **Models and providers:** provider routing per file (`route`), a bounded agent that only stages changes (`agent`), and instruction optimisation on held-out cases (`optimize`).
     - **Reports:** one view of every record (`report`, with run comparison).
     - **Run control:** pause, resume, stop, cancel and skip between steps (`ctl`), with `ps`, `run --from`, `--skip` and `--input-from`.
+  - Since `v0.21.0`:
+    - **The assistant:** `tawjih assist`, whose one tool is a tawjih command checked against an allowlist; what it writes to a human or reading side is staged. Built in on every system; Agent Zero Lite (MIT, Agent Zero, s.r.o.) as an optional front end on Linux and macOS through a per-project plugin, tested with A0 Lite 0.12.0 against a stand-in model server.
+    - **Tasks, research, MCP servers:** `task`, `research` (web, papers, a page, a DOI) and `mcpc` (Tawjih as an MCP client), behind the new policy keys `allow_web` and `allow_mcp` (false by default), with every lookup recorded and text of private files refused before it is sent. Tested against stand-in servers only.
     - **How it was checked:** `hw probe` and `hw compile` ran with a real Clang 18 and `llvm-mca`. Firmware, sensors and AMD/Intel GPUs were checked against stand-in `/sys` trees and a stand-in Windows registry only. Run control was tested with a real run in a second process.
   - Every change is analysed with CodeQL, the path language, contracts, examples and redaction are fuzzed (ClusterFuzzLite with Atheris on pull requests, random inputs in the tests), and releases are signed with Sigstore.
 - **Not Yet Verified (Open Milestones for `v1.0.0`):**
