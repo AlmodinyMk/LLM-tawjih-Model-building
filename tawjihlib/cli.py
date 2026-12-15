@@ -67,6 +67,7 @@ from .agents import add_agent_parser
 from .optimizer import add_optimize_parser
 from .reports import add_report_parser
 from .control import add_control_parsers
+from .assistant import add_assist_parser
 from .router import add_router_parser
 from .runtimes import KINDS as RUNTIME_KINDS, TEMPLATES as RUNTIME_TEMPLATES, cmd_runtime  # noqa: E501
 from .home import TOPICS, cmd_home
@@ -1274,6 +1275,7 @@ def build_parser():
     add_optimize_parser(sub)
     add_report_parser(sub)
     add_control_parsers(sub, rerun=_rerun)
+    add_assist_parser(sub, rerun=_rerun)
     add_router_parser(sub)
 
     s = sub.add_parser("provider", help="named providers (providers.json): "

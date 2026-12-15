@@ -280,6 +280,7 @@ options pass as they are (`--train-arg`, `--model-arg`, `--pass`, `--option`).
 [Cross-tree production](#cross-tree-production) ·
 [Contracts](#contracts-models-and-staleness) ·
 [Commands](#commands) ·
+[The assistant](#the-assistant-that-comes-with-tawjih-assist) ·
 [Controlling runs](#controlling-runs-ctl-ps---skip---from) ·
 [Reports](#reports-report) ·
 [Optimizing instructions](#optimizing-a-files-instructions-optimize) ·
@@ -672,6 +673,7 @@ too (English by default; `--arabic` is the same as `--lang ar`).
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
+| `assist [MESSAGE]` / `assist --a0lite` / `assist rules\|history\|install\|uninstall` | the assistant that comes with Tawjih: files, books and human language only, what it writes staged; see [The assistant](#the-assistant-that-comes-with-tawjih-assist) |
 | `ps` / `ctl pause\|resume\|stop\|cancel\|skip RUN` | every operation's state; control a run between its steps; see [Controlling runs](#controlling-runs-ctl-ps---skip---from) |
 | `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | reports from everything Tawjih has recorded; see [Reports](#reports-report) |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | other wordings of a file's instructions measured on cases, the winner staged for review; see [Optimizing a file's instructions](#optimizing-a-files-instructions-optimize) |
@@ -885,6 +887,58 @@ a handful of cases decides nothing, here as in `eval`.
 Its `apply_approval_decision` writes the file it is given directly when
 told `APPROVE`, `اعتمد` or `موافق`; `tawjih optimize` does not use it, and
 stages instead.
+
+## The assistant that comes with Tawjih: `assist`
+
+An AI assistant for three things only: **managing the project's files**,
+**editing books** (the library, deposited books, filtered passages) and
+**writing in human language** (a file's human and reading sides). It never
+touches a file's machine side or code, never runs a path, and never changes
+the policy, providers or hardware.
+
+```
+tawjih.py assist                         # a conversation (Arabic: مساعد)
+tawjih.py assist "rewrite the opening of chapter 1 more simply"
+tawjih.py assist --a0lite                # through Agent Zero Lite (Linux, macOS)
+tawjih.py assist rules                   # what it is told, and what it may run
+tawjih.py assist history                 # its conversations, in history/assistant/
+tawjih.py stage --apply 1                # you apply what it staged
+```
+
+- **Its one tool is `tawjih`,** a command line Tawjih checks against an
+  allowlist before running it: `tree`, `show` (human and science faces
+  only), `read`, `search`, `glossary`, `status`, `log`, `check`, `library`,
+  `stage` (to list), `report project|deps|history|flow|errors`, `ps`, `new`,
+  `rename`, `move`, `copy`, `import`, `deposit`, `ingest`, `filter`,
+  `edit --side human|reading` (always `--stage`), and `propose` (a whole
+  new human or reading side). Anything else, and `--yes`, `--apply`,
+  `--run`, `--backend`, `-o`, `-p`, is refused, and the refusal goes back to
+  the model.
+- **What it writes is staged** (`stage/`). You read it with `stage --show`
+  and apply it with `stage --apply`, which the assistant cannot do. Moving,
+  renaming and new files are done at once, as with the same commands typed.
+- **Private files.** A file tagged `private` is kept from it when its model
+  is outside this computer and the policy's `sandbox_isolation` is not
+  `none` (or always, with `strict`).
+- **Built in, on every system** (Linux, macOS, Windows): it uses the
+  project's provider (`--backend` to choose another), at most
+  `max_agent_turns` calls a message, stops when the model repeats a call,
+  and keeps each conversation in `history/assistant/`.
+- **Agent Zero Lite, optional** (`pip install "tawjih[assistant]"`, Linux
+  and macOS, Python 3.12+). `assist install` writes a plugin into A0 Lite's
+  own folder for **this project only**; `assist --a0lite` starts A0 Lite
+  with the plugin on. Then A0 Lite's terminal and its other tools are taken
+  away, its system prompt is Tawjih's rules, and its only tool calls
+  `tawjih assist tool`, so the checks above still decide. Started without
+  `assist`, A0 Lite is untouched. Its authors upgrade it
+  (`pip install -U a0lite`); the plugin lives in Tawjih and needs no change
+  when they do, unless they change their plugin interface. It uses A0
+  Lite's own providers and keys, which Tawjih's policy and routing do not
+  govern.
+- **Tested:** the allowlist, staging, the built-in loop with a scripted
+  model, the plugin files, and A0 Lite 0.12.0 itself against a stand-in
+  model server: its only tool was `tawjih`, `tree` ran, `run` was refused.
+  Not tested with a real model.
 
 ## Controlling runs: `ctl`, `ps`, `--skip`, `--from`
 

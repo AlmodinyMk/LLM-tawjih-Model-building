@@ -294,6 +294,13 @@ TOPICS = {
          "policy's allow_network and open breakers, with the reason each "
          "other one was left out. --apply --yes writes it as the file's "
          "model:. Arabic: موجه."),
+        ("The assistant", "tawjih.py assist\n"
+         "tawjih.py assist \"tidy the titles of branch 2\"\n"
+         "An AI assistant for the project's files, books and human "
+         "language only: its one tool is a tawjih command Tawjih checks; "
+         "what it writes to a human or reading side is staged for "
+         "stage --apply. Built in everywhere; --a0lite uses Agent Zero "
+         "Lite on Linux and macOS. Arabic: مساعد."),
         ("A bounded agent", "tawjih.py agent run \"Add a check to 1.2\" "
          "--execute\n"
          "A planner, an executor working in turns with five tools, and a "

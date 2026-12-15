@@ -1277,6 +1277,38 @@ read the traces.
   run's baseline. Then `stage_change(..., "instructions", text, why)`
   writes `stage/ID.instructions.json`, and `stage --apply` writes the file.
 
+## The assistant
+
+- **One tool, checked in Tawjih.** `assistant.check_args` takes a command
+  line as a list and either refuses it (`Refused`) or returns what runs:
+  the command must be in `ALLOW`, each option in that command's own list,
+  none in `NEVER`; `show` gets `--type human --type science` when it names
+  none; `edit` gets `--stage`; `report` takes only project, deps, history,
+  flow, errors. A command naming a file refuses one tagged private when
+  `sandbox_isolation` is strict, or process and the model is not local.
+- **`propose REF --side human|reading --text T [--why W]`** is the
+  assistant's own: it writes `stage/ID.SIDE.json` through `stage_change`,
+  with why `assistant: W`.
+- **Running.** `run_tool(root, args, runner, tier)` runs the checked line in
+  this process (`captured(rerun)`: output caught, stdin empty, a `die`
+  turned into an exit code); a refusal is exit 2.
+- **The built-in loop** (`Assistant`): each turn the model gets the rules,
+  the conversation and the tool results, and answers one JSON object,
+  `{"tawjih": [...]}` or `{"answer": "..."}`; text that is neither is an
+  answer. At most `max_agent_turns` calls a message; the same call twice in
+  a row stops. Each conversation is `history/assistant/assist-*.json`
+  (`tawjih.assist.v1`: by, provider, tier, messages with their calls).
+- **Agent Zero Lite.** `assist install` writes
+  `A0LITE_HOME/config/<project path>/.a0lite/plugins/tawjih/assistant/`
+  (plugin.json, `extensions/tawjih.py`): A0 Lite's per-folder root, so it
+  loads only in the project. When `TAWJIH_ASSIST=1` (set by
+  `assist --a0lite`), the extension registers the tool `tawjih` (which runs
+  `tawjih -p PROJECT assist tool -- ARGS` with the Python that installed
+  it), removes every other tool after `extensions.tools.list_tools`, and
+  puts the rules in place of A0 Lite's `system.md` after
+  `extensions.agent.system_prompt`. An outside assistant counts as a cloud
+  model for private files.
+
 ## Controlling runs
 
 - **The control file.** A run's id is its log's stem (`runs/ID.md`), kept
