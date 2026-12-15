@@ -23,8 +23,6 @@ OPEN = ("todo", "doing", "blocked")
 PRIORITIES = ("low", "normal", "high")
 MOVES = {"start": "doing", "block": "blocked", "done": "done",
          "drop": "dropped", "reopen": "todo"}
-STATUS_AR = {"todo": "للعمل", "doing": "جارية", "blocked": "معلّقة",
-             "done": "منجزة", "dropped": "متروكة"}
 
 
 def actor():
@@ -68,6 +66,7 @@ def find_task(data, ref):
         if t["id"] == ref:
             return t
     die("no task %s (tawjih task list --all)" % ref)
+    return None
 
 
 def _due(text):

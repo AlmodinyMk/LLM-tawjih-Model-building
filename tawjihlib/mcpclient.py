@@ -93,7 +93,7 @@ class Session:
                 try:
                     self.q.put(json.loads(line.decode("utf-8")))
                 except ValueError:
-                    pass
+                    pass                # a line that is not a message
         self.q.put(None)
 
     def send(self, method, params=None, notify=False):
@@ -257,6 +257,7 @@ def cmd_mcpc(a):
             len(text) - a.max) if len(text) > a.max else ""))
         print("\n(recorded as %s)" % rid)
         return 1 if result.get("isError") else 0
+    return 2
 
 
 def add_mcpc_parser(sub):

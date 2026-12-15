@@ -42,7 +42,6 @@ class Stub(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
-        q = urllib.parse.parse_qs(u.query)
         SEEN.append(self.path)
         if u.path == "/wiki":
             self._send({"query": {"search": [
@@ -64,7 +63,6 @@ class Stub(BaseHTTPRequestHandler):
         else:
             self.send_response(404)
             self.end_headers()
-        del q
 
 
 class Outside(Base):
@@ -164,8 +162,7 @@ class TestResearch(Outside):
         self.assertEqual(len(recs), 4)
         kinds = {json.loads(f.read_text("utf-8"))["kind"] for f in recs}
         self.assertEqual(kinds, {"web", "papers", "fetch", "cite"})
-        self.assertIn("4 sources" if False else "papers",
-                      self.cli("research", "list")[1])
+        self.assertIn("papers", self.cli("research", "list")[1])
         self.assertIn("research", self.cli("report", "history", "--format",
                                            "json")[1])
 

@@ -341,7 +341,7 @@ def _parse(reply):
             if isinstance(obj, dict) and ("tawjih" in obj or "answer" in obj):
                 return obj
         except ValueError:
-            pass
+            pass                        # not JSON: the text is the answer
     return {"answer": text}
 
 
@@ -637,7 +637,7 @@ def _chat(a, runner):
     if a.message:
         print(bot.ask(" ".join(a.message), show=lambda s: print("  · " + s)))
         print("(%s)" % bot.file.relative_to(bot.root))
-        return
+        return 0
     while True:
         try:
             line = input("> ").strip()
@@ -648,6 +648,7 @@ def _chat(a, runner):
         print(bot.ask(line, show=lambda s: print("  · " + s)))
     if bot.record["messages"]:
         print("(%s)" % bot.file.relative_to(bot.root))
+    return 0
 
 
 def _a0(a):
@@ -720,15 +721,15 @@ def cmd_assist(a, rerun):
         sys.exit(code)
     if a.action == "rules":
         print(RULES % ", ".join(ALLOW))
-        return
+        return 0
     if a.action == "install":
         print("wrote %s" % install_a0_plugin(Store(a.project).root))
         print("it acts only when tawjih assist --a0lite starts A0 Lite")
-        return
+        return 0
     if a.action == "uninstall":
         d = uninstall_a0_plugin(Store(a.project).root)
         print("removed %s" % d if d else "the plugin was not installed")
-        return
+        return 0
     if a.action == "history":
         d = Store(a.project).root / "history" / "assistant"
         for f in sorted(d.glob("assist-*.json")) if d.is_dir() else []:
@@ -736,7 +737,7 @@ def cmd_assist(a, rerun):
             calls = sum(len(m["calls"]) for m in r["messages"])
             print("%s  %s  %d messages, %d calls" % (
                 f.name, r.get("provider", ""), len(r["messages"]), calls))
-        return
+        return 0
     if a.a0lite:
         return _a0(a)
     return _chat(a, runner)

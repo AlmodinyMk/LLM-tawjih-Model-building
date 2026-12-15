@@ -98,8 +98,8 @@ class TestPropose(Assist):
 class TestBuiltin(Assist):
     def test_loop_calls_the_tool_then_answers(self):
         replies = ['{"tawjih": ["tree"]}',
-                   'I will propose: {"tawjih": ["propose", "1", "--side", '
-                   '"human", "--text", "Opening.", "--why", "asked"]}',
+                   ('I will propose: {"tawjih": ["propose", "1", "--side", '
+                    '"human", "--text", "Opening.", "--why", "asked"]}'),
                    '{"answer": "Staged an opening for 1."}']
         bot = A.Assistant(self.root, self.runner, backend="fake",
                           ask=lambda p: replies.pop(0))

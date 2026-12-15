@@ -300,6 +300,7 @@ def web(query, engine=None, top=5, lang="en"):
                          "snippet": r.get("content", "")}
                         for r in d.get("results", [])[:top]]
     die("engine is one of: " + ", ".join(SEARCH_ENGINES))
+    return engine, []
 
 
 def _arxiv(query, top):
@@ -452,7 +453,7 @@ def research_records(root):
         try:
             out.append(json.loads(f.read_text(encoding="utf-8")))
         except ValueError:
-            pass
+            pass                        # a broken record is left out
     return out
 
 
@@ -499,6 +500,7 @@ def cmd_research(a):
     require_web(root)
     guard(st, asked)
     top = a.top or 5
+    text = saved = ""
     if a.action == "fetch":
         page = fetch(asked, a.max)
         srcs = [{"title": page["title"], "url": page["url"]}]
