@@ -326,7 +326,7 @@ class Assistant:
 A0_PLUGIN = "tawjih/assistant"
 A0_RANGE = ">=0.11.3"
 PLUGIN_CODE = '''"""Tawjih's assistant in Agent Zero Lite, written by `tawjih assist
-install` (Tawjih %(version)s) for one project: %(project)s
+install` (Tawjih %(version)s) for one project (PROJECT below).
 
 It acts only when `tawjih assist` started A0 Lite (TAWJIH_ASSIST=1); then
 its only tool is `tawjih`, which Tawjih itself checks and runs
