@@ -25,6 +25,9 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m unittest discover -s tests
+      - name: this version may go to PyPI
+        run: |
+          python -c "import sys, tawjihlib.core as c; sys.exit(0 if getattr(c, '__pypi__', True) else 'tawjih %s is numbered in the repository only (Tawjih AI): not for PyPI' % c.__version__)"
       - name: build
         run: |
           cp SPEC.md tawjihlib/SPEC.md

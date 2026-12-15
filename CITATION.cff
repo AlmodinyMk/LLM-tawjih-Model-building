@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use Tawjih, please cite the working paper below."
-title: "Tawjih: machine command directing (توجيه أوامر الآلة)"
+title: "Tawjih AI (توجيه الذكي): machine command directing with an assistant"
 type: software
-version: 0.21.0
+version: 0.04.0
 date-released: 2026-12-15
 authors:
   - family-names: Almodiny

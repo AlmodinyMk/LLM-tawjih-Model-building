@@ -1,4 +1,4 @@
-# Tawjih specification (0.21.0)
+# Tawjih specification (Tawjih AI 0.04.0; Tawjih 0.20.0 without the assistant)
 
 This is the contract the program and the tests follow.
 

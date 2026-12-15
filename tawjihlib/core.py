@@ -28,7 +28,8 @@ from pathlib import Path
 
 
 
-__version__ = "0.21.0"
+__version__ = "0.04.0"           # Tawjih AI; tawjih 0.20.0 is separate
+__pypi__ = False   # numbered in the repository only: never uploaded to PyPI
 
 DESCRIPTION = "tawjih - personal LLM command-directing (توجيه أوامر الآلة)."
 LEVELS = ["general", "section", "chapter", "topic", "branch", "part"]

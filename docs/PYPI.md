@@ -25,11 +25,11 @@ tawjih new "Algebra" --parent 1
 tawjih tree
 ```
 
-## What's new in 0.21.0
+## Tawjih AI 0.04.0 (a separate product)
 
-0.20.0 is unchanged; this is a separate release.
+Tawjih 0.20.0 is unchanged. Tawjih AI is numbered on its own, in the repository only: it is not uploaded to PyPI (publish.yml refuses it), and is used from its folder.
 
-- **The assistant: `tawjih assist`** (مساعد). Files, books, human language, tasks, reports, search, reviews, references, setting up and research advice. Its one tool is a tawjih command that Tawjih checks; what it writes to a human or reading side is staged for you. Built in on Linux, macOS and Windows; with `--a0lite`, Agent Zero Lite (`pip install "tawjih[assistant]"`, Linux and macOS) with a plugin that leaves it only that tool.
+- **The assistant: `tawjih assist`** (مساعد). Files, books, human language, tasks, reports, search, reviews, references, setting up and research advice. Its one tool is a tawjih command that Tawjih checks; what it writes to a human or reading side is staged for you. Built in on Linux, macOS and Windows; with `--a0lite`, Agent Zero Lite (`pip install a0lite`, Linux and macOS) with a plugin that leaves it only that tool.
 - **Tasks: `tawjih task`.** Status, priority, due dates, files and notes, with history in reports.
 - **Research: `tawjih research`.** The web (Wikipedia, SearXNG, Brave, Tavily), papers (arXiv, Crossref, OpenAlex), a page, a DOI, with sources recorded. Off until the policy says `allow_web: true`; text of private files is never sent.
 - **MCP servers: `tawjih mcpc`.** Tawjih as an MCP client, behind `allow_mcp`.

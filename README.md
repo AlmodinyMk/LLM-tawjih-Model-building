@@ -12,7 +12,7 @@ Runs on your computer with Ollama, or with any OpenAI-compatible or
 Anthropic provider. Python, standard library only; Linux and Windows.
 [العربية](readme_ar.md) · [Screenshots](docs/screenshots.md)
 
-> **Status: 0.21.0, experimental.** 0.20.0 stays as released ([v0.20.0](https://github.com/AlmodinyMk/LLM-tawjih-Model-building/releases/tag/v0.20.0)); 0.21.0 adds the assistant, tasks, research and MCP servers. The test suite passes on Linux and Windows.
+> **Status: Tawjih AI 0.04.0, experimental: a product of its own.** Tawjih 0.20.0 stays as released ([v0.20.0](https://github.com/AlmodinyMk/LLM-tawjih-Model-building/releases/tag/v0.20.0)); Tawjih AI 0.04.0 is Tawjih with the assistant, tasks, research and MCP servers, numbered on its own. The test suite passes on Linux and Windows.
 > No real AI provider, real GPU or real firmware has been used with it yet,
 > and the Linux desktop windows (including the offline results viewer for
 > `optimize`) have not been used by a person; see
@@ -927,7 +927,7 @@ tawjih.py stage --apply 1                # you apply what it staged
   project's provider (`--backend` to choose another), at most
   `max_agent_turns` calls a message, stops when the model repeats a call,
   and keeps each conversation in `history/assistant/`.
-- **Agent Zero Lite, optional** (`pip install "tawjih[assistant]"`, Linux
+- **Agent Zero Lite, optional** (`pip install a0lite`, or the copy in Tawjih AI; Linux
   and macOS, Python 3.12+). `assist install` writes a plugin into A0 Lite's
   own folder for **this project only**; `assist --a0lite` starts A0 Lite
   with the plugin on. Then A0 Lite's terminal and its other tools are taken
