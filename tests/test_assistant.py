@@ -192,6 +192,25 @@ class TestA0Plugin(Assist):
         self.assertIn("propose", out)
         self.assertIn("stage --apply", out)
 
+    @unittest.skipIf(os.name == "nt", "A0 Lite does not run on Windows")
+    def test_a_copy_named_by_tawjih_a0lite(self):
+        d = Path(self.home) / "a0lite"
+        d.mkdir()
+        (d / "__main__.py").write_text("", encoding="utf-8")
+        old = os.environ.get("TAWJIH_A0LITE")
+        os.environ["TAWJIH_A0LITE"] = str(d)
+        try:
+            cmd = A.a0_command()
+            if sys.version_info >= (3, 12):
+                self.assertEqual(cmd, [sys.executable, str(d / "__main__.py")])
+            else:
+                self.assertIsNone(cmd)
+        finally:
+            if old is None:
+                os.environ.pop("TAWJIH_A0LITE")
+            else:
+                os.environ["TAWJIH_A0LITE"] = old
+
     @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_no_a0lite_on_windows(self):
         self.assertIsNone(A.a0_command())

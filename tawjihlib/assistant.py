@@ -420,14 +420,22 @@ def uninstall_a0_plugin(project):
 
 
 def a0_command():
-    """How to start A0 Lite here, or None (not installed, or Windows,
-    where it does not run)."""
+    """How to start A0 Lite here, as a command list, or None (not
+    installed, or Windows, where it does not run). TAWJIH_A0LITE names a
+    copy of its folder (as Tawjih AI ships it), run with this Python, which
+    must then be 3.12 or newer."""
     if os.name == "nt":
+        return None
+    copy = os.environ.get("TAWJIH_A0LITE")
+    if copy:
+        main = Path(copy) / "__main__.py"
+        if main.is_file() and sys.version_info >= (3, 12):
+            return [sys.executable, str(main)]
         return None
     for name in ("a0lite", "a0"):
         path = shutil.which(name)
         if path:
-            return path
+            return [path]
     return None
 
 
@@ -501,10 +509,10 @@ def _a0(a):
     env = dict(os.environ, TAWJIH_ASSIST="1")
     import subprocess
     if a.message:                       # one message, piped in
-        return subprocess.run([exe], cwd=str(root), env=env,
+        return subprocess.run(exe, cwd=str(root), env=env,
                               input=" ".join(a.message) + "\n",
                               text=True).returncode
-    return subprocess.call([exe], cwd=str(root), env=env)
+    return subprocess.call(exe, cwd=str(root), env=env)
 
 
 ACTIONS = ("chat", "tool", "rules", "install", "uninstall", "history")
