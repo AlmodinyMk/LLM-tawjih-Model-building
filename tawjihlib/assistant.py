@@ -23,6 +23,7 @@ Part of Tawjih. Copyright (c) 2026 Mohammed Khalid Almodiny
 SPDX-License-Identifier: CC-BY-NC-SA-4.0
 """
 
+import argparse
 import json
 import os
 import re
@@ -75,30 +76,74 @@ ALLOW = {
     # writing the human and reading sides, staged for review
     "edit": {"opts": {"--side": 1, "--ask": 1, "--stage": 0}, "ref": True},
     "propose": {"opts": {"--side": 1, "--text": 1, "--why": 1}, "ref": True},
+    # tasks (rm stays a person's: it needs --yes)
+    "task": {"opts": {"--ref": 1, "--due": 1, "--priority": 1, "--tag": 1,
+                      "--note": 1, "--status": 1, "--all": 0, "--json": 0},
+             "actions": ("add", "list", "show", "start", "block", "done",
+                         "drop", "reopen", "note", "set", "report")},
+    # reviews: which files a person has not reviewed (marking is theirs)
+    "review": {"opts": {"--branch": 0}},
+    "refs": {"opts": {}, "ref": True},
+    "trace": {"opts": {"--impact": 1, "--cost": 0, "--path": 1}},
+    # outside this computer: the policy's allow_web / allow_mcp decide
+    "research": {"opts": {"--engine": 1, "--lang": 1, "--source": 1,
+                          "--top": 1, "--max": 1, "--save": 1},
+                 "actions": ("web", "papers", "fetch", "cite", "list",
+                             "show")},
+    "mcpc": {"opts": {"--args": 1, "--max": 1},
+             "actions": ("list", "tools", "call")},
+    # setting up and checking the project
+    "init": {"opts": {}},
+    "doctor": {"opts": {"--fix": 0}},
+    "health": {"opts": {"--local": 0, "--json": 0}},
+    "provider": {"opts": {"--kind": 1, "--base-url": 1, "--model": 1,
+                          "--api-key-env": 1, "--timeout": 1, "--retries": 1,
+                          "--num-ctx": 1, "--json": 0},
+                 "actions": ("list", "add", "set", "default", "test",
+                             "fallback")},
+    "schedule": {"opts": {}, "nopos": True},
+    "runtime": {"opts": {}, "actions": ("list", "jobs", "status")},
+    # management statements, each one checked as the command it becomes
+    "do": {"opts": {"--run": 0}},
 }
 NEVER = {"--yes", "--run", "--execute", "--apply", "--drop", "--allow-code",
          "--backend", "--provider", "--model", "--source", "--out", "-o",
          "-p", "--project", "--open", "--editor", "--raw"}
 RULES = """You are the assistant that comes with Tawjih (توجيه), working in
-the project in the current folder. You help with three things only:
-managing its files (trees of small files), editing books (the library,
-deposited books, filtered passages) and writing in human language (a
-file's human side and its reading side). You never touch a file's machine
-side or code, never run a path, and never change policy, providers or
-hardware.
+the project in the current folder. You help with: managing its files
+(trees of small files), editing books (the library, deposited books,
+filtered passages), writing in human language (a file's human side and its
+reading side), managing tasks, making reports, searching, reviews and
+references, setting the project up and checking it, and research advice,
+on this computer and, when the project's policy allows it, outside it. You
+never touch a file's machine side or code, never run a path, and never
+change the policy or hardware.
 
 Your one tool is `tawjih`: its argument `args` is a tawjih command line as
 a list, such as ["tree"], ["show", "1.2", "--type", "human"], ["search",
 "words"], ["new", "Title", "--parent", "1"], ["move", "1.3", "--to", "2"],
-["deposit", "book.md"], ["filter", "book"]. To write a human or reading
-side, give the whole new text: ["propose", "1.2", "--side", "human",
-"--text", "...", "--why", "..."]. It is staged; the person applies it with
+["deposit", "book.md"], ["filter", "book"], ["task", "add", "Edit 1.2",
+"--ref", "1.2", "--due", "+3d"], ["task", "list"], ["task", "done", "T3"],
+["report", "project"], ["review"], ["doctor"], ["research", "papers",
+"query"], ["research", "web", "query"], ["research", "fetch", "https://..."],
+["research", "cite", "10.1000/xyz"], ["mcpc", "list"], ["mcpc", "call",
+"server", "tool", "key=value"], ["do", "CREATE \"Notes\" IN 1"] (add "--run"
+to run statements; without it they are only shown). To write a human or
+reading side, give the whole new text: ["propose", "1.2", "--side", "human",
+"--text", "...", "--why", "..."]; research results go to a reading side
+with "--save", "1.2". Both are staged; the person applies them with
 `tawjih stage --apply`, which you cannot do. Allowed commands: %s.
 Anything else is refused: do not retry it, tell the person what they can
 run themselves.
 
+Research outside this computer needs the policy's allow_web (MCP servers:
+allow_mcp); if it is refused, say so and tell the person the command that
+allows it. Never put text of a file tagged private in a query: it is
+refused. Give every fact you found with its source (title and address),
+as research printed it; say plainly what you could not find or check.
+
 Answer in the person's language (Arabic or English). Read before you
-write. Say what you staged and why."""
+write. Say what you staged, changed or recorded, and why."""
 
 
 class Refused(ValueError):
@@ -133,7 +178,7 @@ def check_args(st, args, tier="cloud"):
             cmd, ", ".join(ALLOW)))
     for a in rest:
         flag = a.split("=", 1)[0]
-        if flag in NEVER:
+        if flag in NEVER and flag not in spec["opts"]:
             raise Refused("%s is not for the assistant" % flag)
         if flag.startswith("-") and flag not in spec["opts"] and \
                 not re.fullmatch(r"-\d+(\.\d+)*", a):
@@ -157,6 +202,13 @@ def check_args(st, args, tier="cloud"):
         else:
             pos.append(a)
         i += 1
+    if spec.get("nopos") and pos:
+        raise Refused("%s takes nothing more here: it only lists" % cmd)
+    if spec.get("actions") and (not pos or pos[0] not in spec["actions"]):
+        raise Refused("%s %s is not for the assistant (allowed: %s)" % (
+            cmd, pos[0] if pos else "", ", ".join(spec["actions"])))
+    if spec.get("actions"):
+        pos = pos[1:]
     if spec.get("ref"):
         if not pos:
             raise Refused("%s needs a file" % cmd)
@@ -181,6 +233,8 @@ def check_args(st, args, tier="cloud"):
             raise Refused("edit --side is human or reading here")
         if "--stage" not in opts:
             args = args + ["--stage"]
+    if cmd == "do":
+        return None
     if cmd == "propose":
         side = HUMAN_SIDES.get((opts.get("--side") or [""])[-1])
         if side is None:
@@ -215,6 +269,46 @@ def propose(st, args):
                    side, st.number(n.id), n.title, f.name, st.number(n.id)))
 
 
+def run_do(st, args, runner, tier):
+    """Management statements: each is translated into its command and
+    checked like any other call. Without --run they are only shown."""
+    from .script import translate_script
+    run = "--run" in args
+    text = " ".join(a for a in args[1:] if a != "--run")
+    if not text.strip():
+        return 2, "refused: do needs statements, such as: do CREATE \"Notes\""
+    todo, problems = translate_script(text, "dry", False, tuple(
+        load_providers(st.root)["providers"]))
+    if problems:
+        return 2, "not understood: " + "; ".join(problems)
+    lines, checked = [], []
+    for k, (stmt, argv, destructive) in enumerate(todo, 1):
+        try:
+            if destructive:
+                raise Refused("it cannot be undone from here: a person runs "
+                              "it")
+            c = check_args(st, list(argv), tier)
+        except Refused as e:
+            return 2, "refused: statement %d (%s): %s" % (k, stmt, e)
+        checked.append((stmt, c if c is not None else list(argv)))
+        lines.append("%d. %s\n   -> tawjih %s" % (k, stmt, " ".join(
+            shlex.quote(x) for x in argv)))
+    if not run:
+        return 0, "\n".join(lines + ["nothing was run; do ... --run runs "
+                                     "these in order"])
+    out = []
+    for k, (stmt, c) in enumerate(checked, 1):
+        if c[0] == "propose":
+            code, text_ = propose(st, c)
+        else:
+            code, text_ = runner(["-p", str(st.root)] + c)
+        out.append("== %d. %s\n%s" % (k, stmt, (text_ or "").strip()))
+        if code:
+            out.append("stopped at statement %d (exit %s)" % (k, code))
+            return code, "\n".join(out)
+    return 0, "\n".join(out)
+
+
 def run_tool(root, args, runner, tier="cloud"):
     """Check and run one tool call: (exit code, text for the model)."""
     st = Store(str(root))
@@ -223,6 +317,8 @@ def run_tool(root, args, runner, tier="cloud"):
     except Refused as e:
         return 2, "refused: %s" % e
     if checked is None:
+        if args[0] == "do":
+            return run_do(st, args, runner, tier)
         return propose(st, args)
     code, out = runner(["-p", str(st.root)] + checked)
     return code, (out or "").strip()[-12000:] or "(no output)"
@@ -336,8 +432,9 @@ terminal and its other tools are taken away.
 
 import asyncio
 import os
+import shlex
 
-from core import config
+from core import commands, config, ui
 from core.extensions import Call, after
 from extensions.tools import Result, tool
 
@@ -345,7 +442,27 @@ PYTHON = %(python)r
 PROJECT = %(project)r
 LIB = %(lib)r
 RULES = %(rules)r
+COMMANDS = %(commands)r   # Tawjih's commands, for the person to type
 ON = os.environ.get("TAWJIH_ASSIST") == "1"
+START = ["-c", "import sys; sys.path.insert(0, %%r); "
+         "from tawjihlib.cli import main; main()" %% LIB, "-p", PROJECT]
+
+
+async def as_person(argv):
+    """A Tawjih command the person typed (/tree, /task list ...): run as
+    them, not checked like the assistant's calls."""
+    proc = await asyncio.create_subprocess_exec(
+        PYTHON, *START, *argv, stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    out, _ = await proc.communicate()
+    ui.write(out.decode("utf-8", "replace").rstrip())
+    return proc.returncode
+
+
+def typed(name):
+    async def run(args):
+        return await as_person([name] + shlex.split(args))
+    return run
 
 
 async def tawjih(args):
@@ -374,12 +491,41 @@ if ON:
             if name != "tawjih":
                 del call.result[name]
 
+    # Tawjih's commands as /commands. A name A0 Lite already has stays A0
+    # Lite's; Tawjih's is /t-NAME (never merged). /tawjih (/t) runs any.
+    taken = set()
+    for c in commands.list_commands().values():
+        taken |= {c.name, *c.aliases}
+    commands.command("tawjih", "Tawjih: run a tawjih command as you: "
+                     "tawjih <command> [args]", "t", "توجيه")(
+        lambda args: as_person(shlex.split(args)))
+    for name, about in COMMANDS:
+        commands.command(name if name not in taken else "t-" + name,
+                         "Tawjih: " + about)(typed(name))
+
     @after("extensions.agent.system_prompt", order=1000)
     def tawjih_prompt(call: Call) -> None:
         base = config.prompt("system")
         if isinstance(call.result, str) and call.result.startswith(base):
             call.result = RULES + call.result[len(base):]
 '''
+
+
+# not as /commands in A0 Lite: they hold the screen, serve, or start an
+# assistant themselves
+NOT_TYPED = {"top", "monitor", "dashboard", "open", "mcp", "serve", "assist",
+             "a0", "observe", "langfuse", "edit", "server"}
+
+
+def tawjih_commands():
+    """(name, one line) of each Tawjih command, as A0 Lite /commands."""
+    sub = _SUB[0]
+    out = []
+    for act in sub._choices_actions:
+        if act.dest in NOT_TYPED:
+            continue
+        out.append((act.dest, " ".join((act.help or "").split())[:120]))
+    return out
 
 
 def a0_home():
@@ -407,7 +553,8 @@ def install_a0_plugin(project):
         "version": __version__, "python": sys.executable,
         "project": str(Path(project).resolve()),
         "lib": str(Path(__file__).resolve().parent.parent),
-        "rules": RULES % ", ".join(ALLOW)}, encoding="utf-8")
+        "rules": RULES % ", ".join(ALLOW),
+        "commands": tawjih_commands()}, encoding="utf-8")
     return d
 
 
@@ -457,6 +604,9 @@ def captured(rerun):
         buf = io.StringIO()
         old_in = sys.stdin
         sys.stdin = io.StringIO("")
+        marked = "TAWJIH_ASSISTANT" not in os.environ
+        if marked:                      # records note the assistant
+            os.environ["TAWJIH_ASSISTANT"] = "built-in"
         code = 0
         try:
             with contextlib.redirect_stdout(buf), \
@@ -471,6 +621,8 @@ def captured(rerun):
                         buf.write(e.code + "\n")
         finally:
             sys.stdin = old_in
+            if marked:
+                os.environ.pop("TAWJIH_ASSISTANT", None)
         return code, buf.getvalue()
     return run
 
@@ -518,6 +670,44 @@ def _a0(a):
 ACTIONS = ("chat", "tool", "rules", "install", "uninstall", "history")
 
 
+def a0_commands(exe, root, env):
+    """A0 Lite's command names, from its own help."""
+    import subprocess
+    r = subprocess.run(exe + ["help"], cwd=str(root), env=env,
+                       capture_output=True, text=True, timeout=60)
+    names = []
+    for line in r.stdout.splitlines():
+        m = re.match(r"\s+(/\S.*?)\s{2,}(.*)", line)
+        if m and not m.group(2).startswith("Tawjih:"):  # A0 Lite's own
+            names += [n.strip().lstrip("/") for n in m.group(1).split(",")]
+    return r.stdout, names
+
+
+def cmd_a0(a):
+    """tawjih a0 [COMMAND ARGS]: A0 Lite's own commands, in the project,
+    with Tawjih's plugin on. A name both have stays separate: tawjih init is
+    Tawjih's, tawjih a0 init is A0 Lite's."""
+    exe = a0_command()
+    if exe is None:
+        die("Agent Zero Lite is not here: it runs on Linux and macOS with "
+            "Python 3.12+ (pip install a0lite)")
+    root = Store(a.project).root
+    install_a0_plugin(root)
+    env = dict(os.environ, TAWJIH_ASSIST="1")
+    import subprocess
+    if a.words:
+        return subprocess.call(exe + list(a.words), cwd=str(root), env=env)
+    text, names = a0_commands(exe, root, env)
+    print(text.rstrip())
+    sub = _SUB[0]
+    both = sorted(set(names) & set(sub.choices))
+    if both:
+        print("\nIn both, kept apart (not merged): %s" % ", ".join(both))
+        print("  tawjih NAME is Tawjih's; tawjih a0 NAME is A0 Lite's; in "
+              "A0 Lite, /NAME is its own and /t-NAME is Tawjih's.")
+    return 0
+
+
 def cmd_assist(a, rerun):
     words = list(a.words or [])
     a.action = words.pop(0) if words and words[0] in ACTIONS else "chat"
@@ -552,7 +742,11 @@ def cmd_assist(a, rerun):
     return _chat(a, runner)
 
 
+_SUB = [None]          # the CLI's subcommands, once it has built them
+
+
 def add_assist_parser(sub, rerun):
+    _SUB[0] = sub
     s = sub.add_parser(
         "assist", aliases=["مساعد"],
         help="the assistant that comes with Tawjih: files, books and human "
@@ -570,7 +764,15 @@ def add_assist_parser(sub, rerun):
                    "assistant (default: the project's)")
     s.add_argument("--model", default="")
     s.set_defaults(fn=lambda a: cmd_assist(a, rerun))
+    s = sub.add_parser(
+        "a0", aliases=["a0lite"],
+        help="Agent Zero Lite's own commands in this project (Linux, macOS): "
+        "a0 lists them; a0 goal ..., a0 model ...; names Tawjih also has "
+        "stay apart")
+    s.add_argument("words", nargs=argparse.REMAINDER, metavar="COMMAND ARGS")
+    s.set_defaults(fn=cmd_a0)
 
 
-__all__ += ["add_assist_parser", "captured", "cmd_assist",
+__all__ += ["NOT_TYPED", "a0_commands", "cmd_a0", "tawjih_commands",
+            "add_assist_parser", "captured", "cmd_assist",
             "uninstall_a0_plugin"]

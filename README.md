@@ -673,6 +673,7 @@ too (English by default; `--arabic` is the same as `--lang ar`).
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
+| `task add\|list\|start\|done\|...` / `research web\|papers\|fetch\|cite` / `mcpc list\|tools\|call` / `a0 [COMMAND]` | tasks; research outside this computer and MCP servers, with the policy's allow_web / allow_mcp, sources recorded, private files never sent; Agent Zero Lite's own commands |
 | `assist [MESSAGE]` / `assist --a0lite` / `assist rules\|history\|install\|uninstall` | the assistant that comes with Tawjih: files, books and human language only, what it writes staged; see [The assistant](#the-assistant-that-comes-with-tawjih-assist) |
 | `ps` / `ctl pause\|resume\|stop\|cancel\|skip RUN` | every operation's state; control a run between its steps; see [Controlling runs](#controlling-runs-ctl-ps---skip---from) |
 | `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | reports from everything Tawjih has recorded; see [Reports](#reports-report) |
@@ -890,11 +891,13 @@ stages instead.
 
 ## The assistant that comes with Tawjih: `assist`
 
-An AI assistant for three things only: **managing the project's files**,
-**editing books** (the library, deposited books, filtered passages) and
-**writing in human language** (a file's human and reading sides). It never
-touches a file's machine side or code, never runs a path, and never changes
-the policy, providers or hardware.
+An AI assistant for **managing the project's files**, **editing books**
+(the library, deposited books, filtered passages), **writing in human
+language** (a file's human and reading sides), and tasks, reports, search,
+reviews and references, setting up, and research on this computer and,
+when the policy allows, outside it (see below). It never touches a file's
+machine side or code, never runs a path, and never changes the policy or
+hardware.
 
 ```
 tawjih.py assist                         # a conversation (Arabic: مساعد)
@@ -939,6 +942,73 @@ tawjih.py stage --apply 1                # you apply what it staged
   model, the plugin files, and A0 Lite 0.12.0 itself against a stand-in
   model server: its only tool was `tawjih`, `tree` ran, `run` was refused.
   Not tested with a real model.
+
+### Tasks, research and MCP servers: `task`, `research`, `mcpc`
+
+```
+tawjih.py task add "Edit chapter 2" --ref 2 --due +3d --priority high
+tawjih.py task list                     # open tasks (--all: closed too)
+tawjih.py task start T1 / block / done / drop / reopen / note / set / show
+tawjih.py task report                   # late, open, done (Arabic: مهمة)
+
+tawjih.py policy set --allow-web true --yes      # a person allows it, once
+tawjih.py research web "hierarchical knowledge"  # Wikipedia, or SearXNG / Brave / Tavily
+tawjih.py research papers "knowledge graphs"     # arXiv, Crossref, OpenAlex
+tawjih.py research fetch https://example.org/a   # one page, as text
+tawjih.py research cite 10.1234/abc --save 1.2   # a reference and BibTeX, staged for 1.2
+tawjih.py research list                          # what was looked up (Arabic: بحث)
+
+tawjih.py policy set --allow-mcp true --yes
+tawjih.py mcpc add fetch --tool fetch -- uvx mcp-server-fetch
+tawjih.py mcpc tools fetch
+tawjih.py mcpc call fetch fetch url=https://example.org   # (Arabic: موصل)
+```
+
+- **Explicit permission.** `allow_web` and `allow_mcp` are new policy keys,
+  false until a person sets them (with `--yes`, as any loosening).
+  `allow_network` other than true also stops research.
+- **Sources recorded.** Every lookup and MCP call is a record in
+  `history/research/` (what was asked, the addresses that came back, who,
+  when, and whether the assistant asked); `report history` lists them with
+  the task changes.
+- **No private files sent.** Before anything leaves, the query, URL or MCP
+  arguments are checked against every file tagged `private`: five words or
+  more in a row of its text, its id or its long title refuse the call. This
+  is a check of text, not a proof: a paraphrase is not caught.
+- **Only outside addresses.** `research fetch` reaches http and https
+  addresses outside this computer and its local network.
+- **Web search engines.** Without setup, `research web` searches Wikipedia
+  (`--lang ar` for Arabic). `SEARXNG_URL`, `BRAVE_API_KEY` or
+  `TAVILY_API_KEY` choose another (`--engine`).
+- **MCP servers** are programs a person lists in `tawjih.mcp.json`; Tawjih
+  starts one for each call and speaks MCP over stdio. A server's `tools`
+  list, when given, limits what may be called. The assistant can list and
+  call them, never add one.
+
+### Tawjih and Agent Zero Lite commands, side by side
+
+- In A0 Lite started by `assist --a0lite`, Tawjih's commands are also
+  A0 Lite commands that **you** type: `/tree`, `/task list`,
+  `/research papers ...`, and `/tawjih ANY COMMAND` (`/t`). They run as you,
+  not through the assistant's checks.
+- `tawjih a0` lists A0 Lite's own commands; `tawjih a0 goal "..."`,
+  `tawjih a0 model`, `tawjih a0 transcript` run them in the project.
+- **Names both have are not merged:** `init`, `provider`, `pause`,
+  `resume`, `compact` and `new`. `tawjih init` is Tawjih's and
+  `tawjih a0 init` is A0 Lite's; in A0 Lite, `/init` is its own and
+  `/t-init` is Tawjih's. `tawjih a0` prints the list as it is.
+
+### The assistant's scope
+
+Besides files, books and human language, the assistant manages tasks
+(`task`, never `rm`), makes reports, searches, lists reviews (marking them
+reviewed is yours) and references (`refs`, `research cite`), checks and sets
+up the project (`init`, `doctor [--fix]`, `health`, `provider list|add|set|
+default|test|fallback`, schedules and runtimes to read), looks things up
+outside this computer when the policy allows (`research`, `mcpc list|tools|
+call`), and runs management statements (`do`): each statement is checked
+as the command it becomes, and DELETE, GC, MERGE, CANCEL and ROLLBACK stay
+a person's. It never changes the policy.
 
 ## Controlling runs: `ctl`, `ps`, `--skip`, `--from`
 

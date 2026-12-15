@@ -718,12 +718,16 @@ POLICY_KEYS = {"allow_code": (True, False),
                "allow_firmware_update": (True, False),
                # tawjih agent: what an agent may read, and its turns
                "sandbox_isolation": ("none", "process", "strict"),
-               "max_agent_turns": tuple(range(1, 101))}
+               "max_agent_turns": tuple(range(1, 101)),
+               # tawjih research and mcpc: off until a person allows them
+               "allow_web": (False, True),
+               "allow_mcp": (False, True)}
 POLICY_DEFAULT = {"allow_code": True, "allow_network": True,
                   "sandbox": False, "human_approval": "never",
                   "allow_hardware_control": False,
                   "allow_firmware_update": False,
-                  "sandbox_isolation": "process", "max_agent_turns": 12}
+                  "sandbox_isolation": "process", "max_agent_turns": 12,
+                  "allow_web": False, "allow_mcp": False}
 
 
 def load_policy(root):

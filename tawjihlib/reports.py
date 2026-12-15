@@ -38,6 +38,8 @@ from .core import Store, __version__, die
 from .providers import load_providers
 from .router import provider_tier
 from .hwplan import report_csv, report_markdown
+from .tasks import TASKS_FILE, task_events
+from .research import research_events
 
 EVENT_SCHEMA = "tawjih.event.v1"
 EVENT_KEYS = ("time", "epoch", "kind", "name", "status", "by", "ref", "files",
@@ -377,7 +379,15 @@ READERS = (("runs", lambda root, st: _runs(root)),
            ("hardware", lambda root, st: _hardware(root)),
            ("releases", lambda root, st: _releases(root)),
            ("jobs", lambda root, st: _jobs(root)),
-           ("staged", lambda root, st: _staged(root)))
+           ("staged", lambda root, st: _staged(root)),
+           ("tasks", lambda root, st: _plain(root, task_events(root),
+                                             TASKS_FILE)),
+           ("research", lambda root, st: _plain(root, research_events(root),
+                                                "history/research")))
+
+
+def _plain(root, events, source):
+    return [_event(root, root / source, **e) for e in events]
 
 
 def load_events(root, since=None, kinds=None):

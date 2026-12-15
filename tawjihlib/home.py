@@ -301,6 +301,13 @@ TOPICS = {
          "what it writes to a human or reading side is staged for "
          "stage --apply. Built in everywhere; --a0lite uses Agent Zero "
          "Lite on Linux and macOS. Arabic: مساعد."),
+        ("Tasks and research", "tawjih.py task add \"Edit 2\" --due +3d\n"
+         "tawjih.py research papers \"knowledge graphs\"\n"
+         "Tasks in tasks.json (Arabic: مهمة). research looks things up "
+         "outside this computer (the web, papers, a page, a DOI) and mcpc "
+         "calls MCP servers, only with the policy's allow_web / allow_mcp; "
+         "sources are recorded in history/research/, and text of private "
+         "files is never sent. Arabic: بحث, موصل."),
         ("A bounded agent", "tawjih.py agent run \"Add a check to 1.2\" "
          "--execute\n"
          "A planner, an executor working in turns with five tools, and a "

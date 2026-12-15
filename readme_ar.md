@@ -444,6 +444,7 @@ tawjih dashboard --interval 5     # التحديث كل 5 ثوانٍ
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | عتاد هذا الجهاز لملفات المشروع، بخطة في `hardware/` أولاً؛ والبرامج الثابتة والحساسات وذاكرة GPU التي يحتاجها نموذج، قراءةً فقط (انظر «العتاد والتوجيه والوكلاء») |
 | `route explain\|status\|trip\|reset` | مزوّد الملف بحسب عمله وخصوصيته والسياسة والقواطع |
 | `agent run\|list\|show` | وكيل محدود يقترح تغييرات للمراجعة ولا يكتب ملفاً |
+| `task add\|list\|start\|done\|...` / `research web\|papers\|fetch\|cite` / `mcpc list\|tools\|call` / `a0 [أمر]` | المهام؛ والبحث خارج الجهاز وخوادم MCP بإذن allow_web / allow_mcp في السياسة، بمصادر مسجّلة وبلا إرسال ملفات خاصة؛ وأوامر Agent Zero Lite نفسها |
 | `assist [رسالة]` / `assist --a0lite` / `assist rules\|history\|install\|uninstall` | المساعد المرفق مع توجيه: الملفات والكتب واللغة البشرية فقط، وما يكتبه يُجهَّز للمراجعة؛ انظر [المساعد](#المساعد-المرفق-مع-توجيه-assist) |
 | `ps` / `ctl pause\|resume\|stop\|cancel\|skip RUN` | حالة كل عملية، والتحكم في تشغيل بين خطواته؛ انظر [التحكم في التشغيل](#التحكم-في-التشغيل-ctl-وps-و--skip-و--from) |
 | `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | تقارير من كل ما سجّله توجيه؛ انظر [التقارير](#التقارير-report) |
@@ -582,10 +583,11 @@ tawjih.py optimize list
 
 ## المساعد المرفق مع توجيه: `assist`
 
-مساعد ذكاء اصطناعي لثلاثة أمور فقط: **إدارة ملفات المشروع**، و**تحرير الكتب**
-(المكتبة والكتب المودعة والمقاطع المرشّحة)، و**الكتابة باللغة البشرية** (الوجه البشري
-ووجه القراءة لكل ملف). لا يلمس الوجه الآلي ولا الكود، ولا يشغّل مساراً، ولا يغيّر
-السياسة أو المزوّدين أو العتاد.
+مساعد ذكاء اصطناعي لـ**إدارة ملفات المشروع**، و**تحرير الكتب** (المكتبة والكتب
+المودعة والمقاطع المرشّحة)، و**الكتابة باللغة البشرية** (الوجه البشري ووجه القراءة لكل
+ملف)، وإدارة المهام والتقارير والبحث والمراجعات والمراجع والتهيئة والمشورة البحثية داخل
+الجهاز وخارجه إذا سمحت السياسة (انظر أدناه). لا يلمس الوجه الآلي ولا الكود، ولا يشغّل
+مساراً، ولا يغيّر السياسة أو العتاد.
 
 ```
 tawjih.py assist                         # محادثة (بالعربية: مساعد)
@@ -621,6 +623,65 @@ tawjih.py stage --apply 1                # أنت تطبّق ما جهّزه
 - **ما اختُبر:** قائمة المسموحات، والتجهيز للمراجعة، والحلقة المدمجة بنموذج مُبرمَج الردود،
   وملفات الإضافة، وA0 Lite 0.12.0 نفسه أمام خادم نموذج بديل: أداته الوحيدة كانت
   `tawjih`، و`tree` نُفّذ، و`run` رُفض. لم يُختبر بنموذج حقيقي.
+
+### المهام والبحث وخوادم MCP: `task` و`research` و`mcpc`
+
+```
+tawjih.py task add "تحرير الفصل 2" --ref 2 --due +3d --priority high
+tawjih.py task list                     # المهام المفتوحة (--all: والمغلقة)
+tawjih.py task start T1 / block / done / drop / reopen / note / set / show
+tawjih.py task report                   # المتأخرة والمفتوحة والمنجزة (بالعربية: مهمة)
+
+tawjih.py policy set --allow-web true --yes      # يسمح بها إنسان، مرة واحدة
+tawjih.py research web "المعرفة الهرمية" --lang ar  # ويكيبيديا، أو SearXNG / Brave / Tavily
+tawjih.py research papers "knowledge graphs"     # arXiv وCrossref وOpenAlex
+tawjih.py research fetch https://example.org/a   # صفحة واحدة نصاً
+tawjih.py research cite 10.1234/abc --save 1.2   # مرجع وBibTeX، مجهّز لـ1.2
+tawjih.py research list                          # ما بُحث عنه (بالعربية: بحث)
+
+tawjih.py policy set --allow-mcp true --yes
+tawjih.py mcpc add fetch --tool fetch -- uvx mcp-server-fetch
+tawjih.py mcpc tools fetch
+tawjih.py mcpc call fetch fetch url=https://example.org   # (بالعربية: موصل)
+```
+
+- **إذن صريح في السياسة:** `allow_web` و`allow_mcp` مفتاحان جديدان قيمتهما false حتى
+  يضبطهما إنسان (مع `--yes` ككل توسيع). و`allow_network` إن لم يكن true يوقف البحث أيضاً.
+- **مصادر مسجّلة:** كل بحث وكل استدعاء MCP سجلٌّ في `history/research/` (ما سُئل،
+  والعناوين التي عادت، ومن سأل ومتى، وهل سأل المساعد)، و`report history` يعرضها مع تغييرات
+  المهام.
+- **بلا إرسال ملفات خاصة:** قبل أن يخرج شيء، يُفحص الاستعلام أو الرابط أو وسائط MCP على
+  كل ملف موسوم `private`: خمس كلمات متتالية أو أكثر من نصه، أو معرّفه، أو عنوانه الطويل،
+  ترفض الاستدعاء. هذا فحص نصّي وليس برهاناً: إعادة الصياغة لا تُكتشف.
+- **عناوين خارجية فقط:** `research fetch` يصل إلى عناوين http وhttps خارج هذا الحاسوب
+  وشبكته المحلية.
+- **محركات البحث في الشبكة العالمية:** بلا إعداد يبحث `research web` في ويكيبيديا
+  (`--lang ar` للعربية). و`SEARXNG_URL` أو `BRAVE_API_KEY` أو `TAVILY_API_KEY` تختار غيره
+  (`--engine`).
+- **خوادم MCP** برامج يضعها إنسان في `tawjih.mcp.json`؛ يشغّل توجيه واحداً لكل استدعاء
+  ويتكلم معه MCP عبر stdio. وقائمة `tools` للخادم، إن وُجدت، تحدّ ما يُستدعى. والمساعد
+  يعرضها ويستدعيها ولا يضيف خادماً أبداً.
+
+### أوامر توجيه وأوامر Agent Zero Lite جنباً إلى جنب
+
+- في A0 Lite الذي يشغّله `assist --a0lite` تصبح أوامر توجيه أيضاً أوامر A0 Lite
+  **تكتبها أنت**: `/tree` و`/task list` و`/research papers ...` و`/tawjih أي أمر`
+  (`/t`). تعمل باسمك، لا عبر فحوص المساعد.
+- `tawjih a0` يعرض أوامر A0 Lite نفسها؛ و`tawjih a0 goal "..."` و`tawjih a0 model`
+  و`tawjih a0 transcript` تشغّلها في المشروع.
+- **الأسماء المكررة لا تُدمج:** `init` و`provider` و`pause` و`resume` و`compact`
+  و`new`. `tawjih init` لتوجيه و`tawjih a0 init` لـA0 Lite؛ وداخل A0 Lite يبقى `/init`
+  له و`/t-init` لتوجيه. و`tawjih a0` يطبع القائمة كما هي.
+
+### نطاق المساعد
+
+إضافة إلى الملفات والكتب واللغة البشرية، يدير المساعد المهام (`task`، بلا `rm`)، ويصدر
+التقارير، ويبحث، ويعرض المراجعات (وتعليمها كمراجَعة لك أنت) والمراجع (`refs`
+و`research cite`)، ويفحص المشروع ويهيّئه (`init` و`doctor [--fix]` و`health`
+و`provider list|add|set|default|test|fallback`، والجداول وبيئات التنفيذ للقراءة)، ويبحث
+خارج الجهاز إذا سمحت السياسة (`research` و`mcpc list|tools|call`)، وينفّذ عبارات الإدارة
+(`do`): كل عبارة تُفحص كالأمر الذي تصير إليه، وDELETE وGC وMERGE وCANCEL وROLLBACK تبقى
+للإنسان. ولا يغيّر السياسة أبداً.
 
 ## التحكم في التشغيل: `ctl` و`ps` و`--skip` و`--from`
 

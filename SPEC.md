@@ -1309,6 +1309,52 @@ read the traces.
   `extensions.agent.system_prompt`. An outside assistant counts as a cloud
   model for private files.
 
+## Tasks, research and MCP servers
+
+- **tasks.json** (`tawjih.tasks.v1`): `next`, and `tasks`, each with `id`
+  (T1, T2 ...), `title`, `status` (todo, doing, blocked, done, dropped),
+  `priority`, `due`, `files` (stable ids), `tags`, `notes`, `created`, `by`
+  and `history` (`at`, `by`, `action`, and `from`/`to`, `note`,
+  `changed`). `by` carries `via: assistant (built-in|a0lite)` when the
+  assistant made the change. Written whole, through a temporary file.
+- **Policy.** `allow_web` and `allow_mcp`, false by default; making either
+  true loosens the policy and needs `--yes`. research also needs
+  `allow_network` true.
+- **What leaves.** `research.private_leak(st, *texts)` takes every file
+  tagged private (`router.PRIVATE_TAGS`) and refuses when what would be sent
+  (URL-unquoted, folded) holds one of its runs of five words (24 characters
+  or more), its id, or its title of 12 characters or more. `check_url`
+  takes http and https only, and refuses a host that resolves to a private,
+  loopback, link-local, reserved or multicast address
+  (`TAWJIH_RESEARCH_ALLOW_LOCAL=1` lifts this, for tests or a local mirror).
+- **Sources.** Each lookup writes `history/research/R-*.json`
+  (`tawjih.research.v1`: id, kind fetch|web|papers|cite|mcp, asked, at, by,
+  sources [{title, url, doi}], and per kind engine, failed, chars, status).
+  `reports` reads them (kind `research`) and the task histories (kind
+  `task`).
+- **Services.** Wikipedia's search API, SearXNG (`/search?format=json`),
+  Brave, Tavily; arXiv (Atom), Crossref (`/works`, `/works/DOI`), OpenAlex
+  (`/works`). Each address moves with `TAWJIH_<NAME>_URL`. Papers from
+  several sources are kept once per DOI, else per title.
+- **MCP client.** `tawjih.mcp.json`: `servers` (or `mcpServers`), each
+  `command`, `args`, `env`, and optionally `tools`. A call starts the
+  server, sends `initialize` (2025-06-18) and `notifications/initialized`,
+  then `tools/list` or `tools/call`, one JSON-RPC message a line, and waits
+  at most 120 s an answer. Text content is printed; URLs in it are the
+  record's sources.
+- **The assistant** checks `task` (not rm), `research`, `mcpc list|tools|
+  call`, `review` (not `--ok`), `refs`, `trace`, `init`, `doctor`,
+  `health`, `provider list|add|set|default|test|fallback`, `schedule` (to
+  list) and `runtime list|jobs|status`. `do STATEMENTS [--run]` is
+  translated with `script.translate_script`; each command is checked, and a
+  destructive statement refuses the whole script.
+- **A0 Lite commands.** The plugin registers each Tawjih command (but
+  `NOT_TYPED`) as an A0 Lite command, `/NAME`, or `/t-NAME` when A0 Lite
+  already has the name or alias, and `/tawjih` (`/t`, `/توجيه`) for any.
+  They run as the person typed them. `tawjih a0 [COMMAND]` runs A0 Lite's
+  own commands in the project with the plugin on; with no command it lists
+  them and the names both have.
+
 ## Controlling runs
 
 - **The control file.** A run's id is its log's stem (`runs/ID.md`), kept

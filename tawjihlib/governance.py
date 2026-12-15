@@ -1678,6 +1678,8 @@ def cmd_policy(a):
         "allow_firmware_update": getattr(a, "allow_firmware_update", None),
         "sandbox_isolation": getattr(a, "sandbox_isolation", None),
         "max_agent_turns": getattr(a, "max_agent_turns", None),
+        "allow_web": getattr(a, "allow_web", None),
+        "allow_mcp": getattr(a, "allow_mcp", None),
     }
     given = {k: v for k, v in given.items() if v is not None}
     if not given:
@@ -1706,6 +1708,8 @@ _STRICT = {
     "allow_hardware_control": [True, False],
     "allow_firmware_update": [True, False],
     "sandbox_isolation": ["none", "process", "strict"],
+    "allow_web": [True, False],
+    "allow_mcp": [True, False],
 }
 
 

@@ -68,6 +68,9 @@ from .optimizer import add_optimize_parser
 from .reports import add_report_parser
 from .control import add_control_parsers
 from .assistant import add_assist_parser
+from .tasks import add_task_parser
+from .research import add_research_parser
+from .mcpclient import add_mcpc_parser
 from .router import add_router_parser
 from .runtimes import KINDS as RUNTIME_KINDS, TEMPLATES as RUNTIME_TEMPLATES, cmd_runtime  # noqa: E501
 from .home import TOPICS, cmd_home
@@ -1276,6 +1279,9 @@ def build_parser():
     add_report_parser(sub)
     add_control_parsers(sub, rerun=_rerun)
     add_assist_parser(sub, rerun=_rerun)
+    add_task_parser(sub)
+    add_research_parser(sub)
+    add_mcpc_parser(sub)
     add_router_parser(sub)
 
     s = sub.add_parser("provider", help="named providers (providers.json): "
@@ -1338,6 +1344,12 @@ def build_parser():
     s.add_argument("--allow-firmware-update", choices=["true", "false"])
     s.add_argument("--sandbox-isolation", choices=["process", "strict", "none"])
     s.add_argument("--max-agent-turns", type=int)
+    s.add_argument("--allow-web", choices=["true", "false"],
+                   help="tawjih research (and the assistant) may look things "
+                   "up outside this computer; sources are recorded")
+    s.add_argument("--allow-mcp", choices=["true", "false"],
+                   help="tawjih mcpc may call the MCP servers in "
+                   "tawjih.mcp.json")
     s.add_argument("--yes", action="store_true",
                    help="allow loosening a limit, or removing the file")
     s.set_defaults(fn=cmd_policy)
