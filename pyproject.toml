@@ -28,6 +28,12 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+# tawjih assist --a0lite: Agent Zero Lite (MIT), upgraded by its own authors
+# with pip install -U a0lite. It runs on Linux and macOS with Python 3.12+;
+# elsewhere tawjih assist uses the assistant built into Tawjih.
+assistant = ["a0lite; python_version >= '3.12' and sys_platform != 'win32'"]
+
 [project.urls]
 Homepage = "https://github.com/AlmodinyMk/LLM-tawjih-Model-building"
 Documentation = "https://github.com/AlmodinyMk/LLM-tawjih-Model-building#readme"

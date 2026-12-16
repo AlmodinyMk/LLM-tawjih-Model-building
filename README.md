@@ -12,7 +12,7 @@ Runs on your computer with Ollama, or with any OpenAI-compatible or
 Anthropic provider. Python, standard library only; Linux and Windows.
 [العربية](readme_ar.md) · [Screenshots](docs/screenshots.md)
 
-> **Status: 0.20.0, experimental.** The test suite passes on Linux and Windows.
+> **Status: Tawjih AI 0.04.0, experimental: a product of its own.** Tawjih 0.20.0 stays as released ([v0.20.0](https://github.com/AlmodinyMk/LLM-tawjih-Model-building/releases/tag/v0.20.0)); Tawjih AI 0.04.0 is Tawjih with the assistant, tasks, research and MCP servers, numbered on its own. The test suite passes on Linux and Windows.
 > No real AI provider, real GPU or real firmware has been used with it yet,
 > and the Linux desktop windows (including the offline results viewer for
 > `optimize`) have not been used by a person; see
@@ -280,6 +280,7 @@ options pass as they are (`--train-arg`, `--model-arg`, `--pass`, `--option`).
 [Cross-tree production](#cross-tree-production) ·
 [Contracts](#contracts-models-and-staleness) ·
 [Commands](#commands) ·
+[The assistant](#the-assistant-that-comes-with-tawjih-assist) ·
 [Controlling runs](#controlling-runs-ctl-ps---skip---from) ·
 [Reports](#reports-report) ·
 [Optimizing instructions](#optimizing-a-files-instructions-optimize) ·
@@ -672,6 +673,8 @@ too (English by default; `--arabic` is the same as `--lang ar`).
 | `hw probe\|affinity\|compile\|mlir\|route\|firmware\|bios\|sensors\|vram\|plan\|bench\|report` | this computer's hardware for the project's files, planned under `hardware/` first; the firmware, sensors and the GPU memory a model needs, read only; see [Hardware, routing and agents](#hardware-routing-and-agents-hw-route-agent) |
 | `route explain\|status\|trip\|reset` | a file's provider by its work, privacy, the policy and the breakers |
 | `agent run\|list\|show` | a bounded agent that stages changes for review and never writes a file |
+| `task add\|list\|start\|done\|...` / `research web\|papers\|fetch\|cite` / `mcpc list\|tools\|call` / `a0 [COMMAND]` | tasks; research outside this computer and MCP servers, with the policy's allow_web / allow_mcp, sources recorded, private files never sent; Agent Zero Lite's own commands |
+| `assist [MESSAGE]` / `assist --a0lite` / `assist rules\|history\|install\|uninstall` | the assistant that comes with Tawjih: files, books and human language only, what it writes staged; see [The assistant](#the-assistant-that-comes-with-tawjih-assist) |
 | `ps` / `ctl pause\|resume\|stop\|cancel\|skip RUN` | every operation's state; control a run between its steps; see [Controlling runs](#controlling-runs-ctl-ps---skip---from) |
 | `report project\|flow\|deps\|build\|hardware\|ai\|errors\|history\|full\|events` / `report compare RUN RUN` | reports from everything Tawjih has recorded; see [Reports](#reports-report) |
 | `optimize run REF --cases FILE [--execute]` / `optimize list\|show\|approve\|reject RUN` | other wordings of a file's instructions measured on cases, the winner staged for review; see [Optimizing a file's instructions](#optimizing-a-files-instructions-optimize) |
@@ -885,6 +888,127 @@ a handful of cases decides nothing, here as in `eval`.
 Its `apply_approval_decision` writes the file it is given directly when
 told `APPROVE`, `اعتمد` or `موافق`; `tawjih optimize` does not use it, and
 stages instead.
+
+## The assistant that comes with Tawjih: `assist`
+
+An AI assistant for **managing the project's files**, **editing books**
+(the library, deposited books, filtered passages), **writing in human
+language** (a file's human and reading sides), and tasks, reports, search,
+reviews and references, setting up, and research on this computer and,
+when the policy allows, outside it (see below). It never touches a file's
+machine side or code, never runs a path, and never changes the policy or
+hardware.
+
+```
+tawjih.py assist                         # a conversation (Arabic: مساعد)
+tawjih.py assist "rewrite the opening of chapter 1 more simply"
+tawjih.py assist --a0lite                # through Agent Zero Lite (Linux, macOS)
+tawjih.py assist rules                   # what it is told, and what it may run
+tawjih.py assist history                 # its conversations, in history/assistant/
+tawjih.py stage --apply 1                # you apply what it staged
+```
+
+- **Its one tool is `tawjih`,** a command line Tawjih checks against an
+  allowlist before running it: `tree`, `show` (human and science faces
+  only), `read`, `search`, `glossary`, `status`, `log`, `check`, `library`,
+  `stage` (to list), `report project|deps|history|flow|errors`, `ps`, `new`,
+  `rename`, `move`, `copy`, `import`, `deposit`, `ingest`, `filter`,
+  `edit --side human|reading` (always `--stage`), and `propose` (a whole
+  new human or reading side). Anything else, and `--yes`, `--apply`,
+  `--run`, `--backend`, `-o`, `-p`, is refused, and the refusal goes back to
+  the model.
+- **What it writes is staged** (`stage/`). You read it with `stage --show`
+  and apply it with `stage --apply`, which the assistant cannot do. Moving,
+  renaming and new files are done at once, as with the same commands typed.
+- **Private files.** A file tagged `private` is kept from it when its model
+  is outside this computer and the policy's `sandbox_isolation` is not
+  `none` (or always, with `strict`).
+- **Built in, on every system** (Linux, macOS, Windows): it uses the
+  project's provider (`--backend` to choose another), at most
+  `max_agent_turns` calls a message, stops when the model repeats a call,
+  and keeps each conversation in `history/assistant/`.
+- **Agent Zero Lite, optional** (`pip install a0lite`, or the copy in Tawjih AI; Linux
+  and macOS, Python 3.12+). `assist install` writes a plugin into A0 Lite's
+  own folder for **this project only**; `assist --a0lite` starts A0 Lite
+  with the plugin on. Then A0 Lite's terminal and its other tools are taken
+  away, its system prompt is Tawjih's rules, and its only tool calls
+  `tawjih assist tool`, so the checks above still decide. Started without
+  `assist`, A0 Lite is untouched. Its authors upgrade it
+  (`pip install -U a0lite`); the plugin lives in Tawjih and needs no change
+  when they do, unless they change their plugin interface. It uses A0
+  Lite's own providers and keys, which Tawjih's policy and routing do not
+  govern.
+- **Tested:** the allowlist, staging, the built-in loop with a scripted
+  model, the plugin files, and A0 Lite 0.12.0 itself against a stand-in
+  model server: its only tool was `tawjih`, `tree` ran, `run` was refused.
+  Not tested with a real model.
+
+### Tasks, research and MCP servers: `task`, `research`, `mcpc`
+
+```
+tawjih.py task add "Edit chapter 2" --ref 2 --due +3d --priority high
+tawjih.py task list                     # open tasks (--all: closed too)
+tawjih.py task start T1 / block / done / drop / reopen / note / set / show
+tawjih.py task report                   # late, open, done (Arabic: مهمة)
+
+tawjih.py policy set --allow-web true --yes      # a person allows it, once
+tawjih.py research web "hierarchical knowledge"  # Wikipedia, or SearXNG / Brave / Tavily
+tawjih.py research papers "knowledge graphs"     # arXiv, Crossref, OpenAlex
+tawjih.py research fetch https://example.org/a   # one page, as text
+tawjih.py research cite 10.1234/abc --save 1.2   # a reference and BibTeX, staged for 1.2
+tawjih.py research list                          # what was looked up (Arabic: بحث)
+
+tawjih.py policy set --allow-mcp true --yes
+tawjih.py mcpc add fetch --tool fetch -- uvx mcp-server-fetch
+tawjih.py mcpc tools fetch
+tawjih.py mcpc call fetch fetch url=https://example.org   # (Arabic: موصل)
+```
+
+- **Explicit permission.** `allow_web` and `allow_mcp` are new policy keys,
+  false until a person sets them (with `--yes`, as any loosening).
+  `allow_network` other than true also stops research.
+- **Sources recorded.** Every lookup and MCP call is a record in
+  `history/research/` (what was asked, the addresses that came back, who,
+  when, and whether the assistant asked); `report history` lists them with
+  the task changes.
+- **No private files sent.** Before anything leaves, the query, URL or MCP
+  arguments are checked against every file tagged `private`: five words or
+  more in a row of its text, its id or its long title refuse the call. This
+  is a check of text, not a proof: a paraphrase is not caught.
+- **Only outside addresses.** `research fetch` reaches http and https
+  addresses outside this computer and its local network.
+- **Web search engines.** Without setup, `research web` searches Wikipedia
+  (`--lang ar` for Arabic). `SEARXNG_URL`, `BRAVE_API_KEY` or
+  `TAVILY_API_KEY` choose another (`--engine`).
+- **MCP servers** are programs a person lists in `tawjih.mcp.json`; Tawjih
+  starts one for each call and speaks MCP over stdio. A server's `tools`
+  list, when given, limits what may be called. The assistant can list and
+  call them, never add one.
+
+### Tawjih and Agent Zero Lite commands, side by side
+
+- In A0 Lite started by `assist --a0lite`, Tawjih's commands are also
+  A0 Lite commands that **you** type: `/tree`, `/task list`,
+  `/research papers ...`, and `/tawjih ANY COMMAND` (`/t`). They run as you,
+  not through the assistant's checks.
+- `tawjih a0` lists A0 Lite's own commands; `tawjih a0 goal "..."`,
+  `tawjih a0 model`, `tawjih a0 transcript` run them in the project.
+- **Names both have are not merged:** `init`, `provider`, `pause`,
+  `resume`, `compact` and `new`. `tawjih init` is Tawjih's and
+  `tawjih a0 init` is A0 Lite's; in A0 Lite, `/init` is its own and
+  `/t-init` is Tawjih's. `tawjih a0` prints the list as it is.
+
+### The assistant's scope
+
+Besides files, books and human language, the assistant manages tasks
+(`task`, never `rm`), makes reports, searches, lists reviews (marking them
+reviewed is yours) and references (`refs`, `research cite`), checks and sets
+up the project (`init`, `doctor [--fix]`, `health`, `provider list|add|set|
+default|test|fallback`, schedules and runtimes to read), looks things up
+outside this computer when the policy allows (`research`, `mcpc list|tools|
+call`), and runs management statements (`do`): each statement is checked
+as the command it becomes, and DELETE, GC, MERGE, CANCEL and ROLLBACK stay
+a person's. It never changes the policy.
 
 ## Controlling runs: `ctl`, `ps`, `--skip`, `--from`
 
