@@ -1898,6 +1898,9 @@ Name the model with `--model NAME` or the `TAWJIH_MODEL` variable, for all
 four network backends. Keys are
 read from the environment and never written to disk.
 
+Setting up Together AI, Groq, OpenRouter, Fireworks AI, a GPU cloud (RunPod,
+Lambda, Vast.ai), Langfuse or Helicone: [docs/platforms.md](docs/platforms.md).
+
 **Named providers.** `providers.json` in the project gives providers names,
 each with a kind, an address, a model, the *name* of the environment
 variable holding its key (never the key), and what to do when a call fails:
