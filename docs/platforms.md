@@ -60,7 +60,7 @@ publicly: Ollama has no keys of its own.
 
 | Platform | What a new user gets | Link |
 |---|---|---|
-| RunPod | Credits between $5 and $500, once you spend your first $10 (RunPod's referral program; the author gets the same and a commission paid in credits) | RUNPOD_REFERRAL_LINK |
+| RunPod | Credits between $5 and $500, once you spend your first $10 (RunPod's referral program; the author gets the same and a commission paid in credits) | https://runpod.io?ref=yja8yq2j |
 | Lambda | Nothing through a link. Researchers can apply for Lambda's research grant themselves. | https://lambda.ai |
 | Vast.ai | Nothing extra: Vast's referral program gives the new user no bonus | https://vast.ai |
 
