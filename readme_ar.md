@@ -1251,6 +1251,8 @@ tawjih run solve --input "x^2-5x+6=0" --trace
 
 سمِّ النموذج مع `--model NAME` أو متغير `TAWJIH_MODEL`، لجميع الواجهات الخلفية الشبكية الأربع. تُقرأ المفاتيح من البيئة ولا تُكتب أبداً إلى القرص.
 
+إعداد Together AI وGroq وOpenRouter وFireworks AI، وسحابة معالجات رسومية (RunPod وLambda وVast.ai)، وLangfuse وHelicone: [docs/platforms.ar.md](docs/platforms.ar.md).
+
 **مزوّدون مسمّون.** يعطي `providers.json` في المشروع المزوّدين أسماء، لكل منها نوع، عنوان، نموذج، *اسم* متغير البيئة الحامل لمفتاحه (أبداً المفتاح)، وما يجب فعله عندما يفشل استدعاء:
 
 ```
