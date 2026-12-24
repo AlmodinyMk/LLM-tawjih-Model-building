@@ -1289,6 +1289,7 @@ def cmd_server(a):
         return bench(root, name, cfg, prompt, a.requests, a.concurrency,
                      a.max_tokens, a.vary, a.timeout, source)
     die("unknown action %s" % act)
+    return None  # die() has exited
 
 
 # ------------------------------------------------------------------ batch
