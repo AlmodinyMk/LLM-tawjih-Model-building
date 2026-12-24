@@ -691,6 +691,7 @@ def find_run_record(st, ref, path=None):
     if mine:
         return mine[-1]
     die("no run '%s' in history/ (a run id, last, or a path's name)" % ref)
+    return None  # die() has exited
 
 
 def cmd_trees(a):

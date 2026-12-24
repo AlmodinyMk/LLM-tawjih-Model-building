@@ -81,6 +81,7 @@ def _due(text):
         return time.strftime("%Y-%m-%d", time.localtime(
             time.time() + 86400 * int(m.group(1))))
     die("--due is YYYY-MM-DD, +Nd (in N days) or none")
+    return None  # die() has exited
 
 
 def _refs(st, refs):

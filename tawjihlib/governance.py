@@ -424,6 +424,7 @@ def cmd_trace(a):
                     print("      reading from: " + src)
         return
     die("give --impact REF, --output FILE or --cost")
+    return None  # die() has exited
 
 
 def _trace_file(st, nid, sha):
@@ -1641,6 +1642,7 @@ def cmd_provider(a):
                 ", " + err if err else ""))
         return 0 if ok else 1
     die("unknown action %s" % a.action)
+    return None  # die() has exited
 
 
 # ------------------------------------------------------------------- policy

@@ -439,6 +439,7 @@ def resolve_run(events, ref):
         return named[-1]
     die("no run '%s' (history/production-*.json; or a path's name, or "
         "last)" % ref)
+    return None  # die() has exited
 
 
 def _steps(events, rid):

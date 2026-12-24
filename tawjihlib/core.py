@@ -87,6 +87,7 @@ def parse_level(text):
     if text in LEVELS_AR:
         return LEVELS_AR[text]
     die("unknown level '%s' (use 1-6, %s)" % (text, ", ".join(LEVELS)))
+    return None  # die() has exited
 
 
 CONTRACT_HELP = "use json, json(key, ...), schema(NAME) or text"
@@ -990,6 +991,7 @@ class Store:
         if len(hits) == 1:
             return hits[0]
         die("unknown file '%s'" % ref)
+        return None  # die() has exited
 
     def ancestors(self, nid):
         """Root-first chain ending at nid."""
@@ -1644,6 +1646,7 @@ def inside(folder, filename):
     if full.startswith(base + os.sep):
         return Path(full)
     die("'%s' would be outside %s" % (filename, folder))
+    return None  # die() has exited
 
 
 def path_file(folder, name, suffix):

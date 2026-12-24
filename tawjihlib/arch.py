@@ -244,6 +244,7 @@ def hf_config(spec):
     die("no Hugging Face family matches this combination; supported: "
         "rmsnorm + swiglu + rope (Llama, or Mixtral with moe), and "
         "layernorm + gelu + learned positions (GPT-2)")
+    return None  # die() has exited
 
 
 def expert_load_line(load):
@@ -703,6 +704,7 @@ def cmd_arch(a):
               "are estimates; 'measured' comes from arch build)")
         return 0
     die("unknown action %s" % act)
+    return None  # die() has exited
 
 
 __all__ = ['cmd_arch']
